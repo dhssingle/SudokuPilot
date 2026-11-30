@@ -1,5 +1,6 @@
 using System.Drawing;
 using SudokuPilot.Capture;
+using SudokuPilot.Gameplay;
 using SudokuPilot.Recognition;
 using Xunit;
 
@@ -7,6 +8,45 @@ namespace SudokuPilot.Tests;
 
 public sealed class BatchNavigationTests
 {
+    [Fact]
+    public void CountsOnlyVerifiedWinsAndNeverOpensAnotherGameAfterTheRequestedCount()
+    {
+        int opened = 0, returned = 0;
+        List<SingleGameResult> games = [];
+
+        string? reason = PlayCommand.PlayRounds(2, games, () =>
+        {
+            opened++;
+            return new(GameEnd.Complete, 40, 40, null, 0);
+        }, () => returned++);
+
+        Assert.Null(reason);
+        Assert.Equal(2, opened);
+        Assert.Equal(1, returned);
+        Assert.All(games, game => Assert.Equal(GameEnd.Complete, game.End));
+    }
+
+    [Fact]
+    public void AStoppedGameDoesNotReturnToTheMenuOrContinueTheBatch()
+    {
+        List<SingleGameResult> games = [];
+        string? reason = PlayCommand.PlayRounds(3, games, () => new(GameEnd.None, 4, 5, "Readback stopped", 1),
+            () => throw new InvalidOperationException("The batch should not return to the menu."));
+
+        Assert.Equal("Readback stopped", reason);
+        Assert.Equal(GameEnd.None, Assert.Single(games).End);
+    }
+
+    [Fact]
+    public void AnOpenedBoardMustMatchTheRequestedDifficultyAndEntry()
+    {
+        var request = new GameTarget(GameMode.Classic, "Medium", false);
+
+        Assert.True(request.Matches(GameHudReader.Parse("Classic Medium Time: 00:10")));
+        Assert.False(request.Matches(GameHudReader.Parse("Classic Easy Time: 00:10")));
+        Assert.False(request.Matches(GameHudReader.Parse("Classic Medium 0/3 rows Mistakes: 0/3")));
+    }
+
     [Fact]
     public void MainMenuRequiresAllThreeAlignedTilesAndNoBlockingPrompt()
     {

@@ -73,6 +73,15 @@ internal sealed class WindowsDesktop
 
     public void Click(WindowPosition expected, Point clientPoint)
     {
+        MovePointer(expected, clientPoint);
+        Native.Input[] events = [MouseInput(0x0002), MouseInput(0x0004)];
+        uint sent = Native.SendInput((uint)events.Length, events, Marshal.SizeOf<Native.Input>());
+        if (sent != events.Length)
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "Windows did not accept all input events.");
+    }
+
+    public void MovePointer(WindowPosition expected, Point clientPoint)
+    {
         EnsureSamePosition(expected);
         var screen = new Point(expected.Client.X + clientPoint.X, expected.Client.Y + clientPoint.Y);
         if (!expected.Client.Contains(screen) || !PointBelongsTo(expected.Handle, screen))
@@ -88,10 +97,6 @@ internal sealed class WindowsDesktop
             || !PointBelongsTo(expected.Handle, screen))
             throw new InvalidOperationException("The game input point is no longer unobstructed.");
 
-        Native.Input[] events = [MouseInput(0x0002), MouseInput(0x0004)];
-        uint sent = Native.SendInput((uint)events.Length, events, Marshal.SizeOf<Native.Input>());
-        if (sent != events.Length)
-            throw new Win32Exception(Marshal.GetLastWin32Error(), "Windows did not accept all input events.");
     }
 
     public static bool KeyIsDown(int key) => (Native.GetAsyncKeyState(key) & 0x8000) != 0;

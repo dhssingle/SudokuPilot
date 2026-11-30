@@ -18,7 +18,7 @@ internal static class Program
         Console.CancelKeyPress += cancel;
         try
         {
-            using ILoggerFactory? logging = args is ["run", ..]
+            using ILoggerFactory? logging = args is ["run" or "play", ..]
                 ? LoggerFactory.Create(builder => builder
                     .AddSimpleConsole(options => options.SingleLine = true)
                     .AddConsole(options => options.LogToStandardErrorThreshold = LogLevel.Trace))
@@ -42,7 +42,7 @@ internal static class Program
         if (args.Length == 0 || args is ["help" or "--help" or "-h"])
         {
             output.WriteLine("SudokuPilot — Microsoft Sudoku command-line tool");
-            output.WriteLine("Usage: SudokuPilot --help | capture [OPTIONS] | recognize [OPTIONS] | solve --input FILE | run [OPTIONS]");
+            output.WriteLine("Usage: SudokuPilot --help | capture [OPTIONS] | recognize [OPTIONS] | solve --input FILE | run [OPTIONS] | play [OPTIONS]");
             return 0;
         }
 
@@ -57,6 +57,9 @@ internal static class Program
 
         if (args[0] == "run")
             return RunCommand.Run(args[1..], output, error, cancellationToken, logger);
+
+        if (args[0] == "play")
+            return PlayCommand.Run(args[1..], output, error, cancellationToken, logger);
 
         error.WriteLine($"Unknown command '{args[0]}'. Use --help for usage.");
         return 2;

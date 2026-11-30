@@ -10,15 +10,15 @@ internal static class GameInteraction
     public static bool CellIsSelected(PixelImage pixels, Rectangle cell)
     {
         int votes = 0;
-        for (int y = 1; y <= 3; y += 2)
-        for (int x = 1; x <= 3; x += 2)
+        for (int y = 1; y <= 2; y++)
+        for (int x = 1; x <= 2; x++)
         {
-            Rgb color = pixels[cell.Left + cell.Width * x / 4, cell.Top + cell.Height * y / 4];
+            Rgb color = pixels[cell.Left + cell.Width * x / 3, cell.Top + cell.Height * y / 3];
             if (color.Red >= 185 && color.Green >= 165 && color.Green > color.Blue + 22
                 && color.Red >= color.Green - 8)
                 votes++;
         }
-        return votes >= 2;
+        return votes >= 3;
     }
 
     public static Point? FindNumberButton(PixelImage pixels, BoardGeometry board, int digit)

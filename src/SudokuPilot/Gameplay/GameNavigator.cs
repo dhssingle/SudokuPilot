@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using System.Diagnostics;
 using System.Drawing;
 using SudokuPilot.Capture;
@@ -9,6 +10,31 @@ internal sealed class GameNavigator(
     WindowsDesktop desktop, nint handle, GameTextReader text, RunControl? control, CancellationToken token)
 {
     public GameScreen Read() => Observe().Screen;
+
+    public SingleGameResult Play(GameTarget game, ILogger? logger)
+    {
+        if (control is null) throw new InvalidOperationException("A read-only session cannot send game input.");
+
+        // The title becomes visible before the new board accepts clicks.
+        control.Wait(850);
+        WaitFor(screen => screen.HasBoardTitle(game.Mode, game.Difficulty, game.IsChallenge), "opening the requested board");
+        var player = new SingleGame(desktop, new GameHudReader(text), null, token);
+        var waiting = Stopwatch.StartNew();
+        while (true)
+        {
+            if (control.Check()) waiting.Restart();
+            LiveGameFrame frame = player.Observe(desktop.ReadPosition(handle), game.Mode);
+            try
+            {
+                SingleGame.RequireActive(frame, game.Mode, game);
+                return player.Play(frame, game.Mode, control, 300, logger, game);
+            }
+            catch (InvalidOperationException) when (frame.End == GameEnd.None && waiting.Elapsed < TimeSpan.FromSeconds(3))
+            {
+                if (control.Wait(250)) waiting.Restart();
+            }
+        }
+    }
 
     public GameScreen Click(Func<GameScreen, Rectangle?> target, Func<GameScreen, bool> expected, string description)
     {

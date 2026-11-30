@@ -12,17 +12,26 @@ internal sealed record LiveGameFrame(WindowPosition Position, ObservedBoard? Boa
 
 internal sealed record SingleGameResult(GameEnd End, int Entries, int InputAttempts, string? Reason, int ExitCode);
 
+internal sealed record GameTarget(GameMode Mode, string Difficulty, bool IsChallenge)
+{
+    public bool Matches(GameHud hud) => hud.Mode == Mode && Difficulty.Equals(hud.Difficulty, StringComparison.OrdinalIgnoreCase)
+        && IsChallenge == (hud.Challenge is not null || hud.Ice is not null);
+}
+
 internal sealed class SingleGame(WindowsDesktop desktop, GameHudReader hudReader, Rectangle? manualBounds, CancellationToken cancellationToken)
 {
-    public SingleGameResult Play(LiveGameFrame frame, GameMode expected, RunControl control, int interval, ILogger? logger)
+    public SingleGameResult Play(LiveGameFrame frame, GameMode expected, RunControl control, int interval, ILogger? logger,
+        GameTarget? target = null)
     {
         int entries = 0;
         int attempts = 0;
         var position = frame.Position;
         try
         {
-            ObservedBoard board = RequireActive(frame, expected);
+            ObservedBoard board = RequireActive(frame, expected, target);
             GameMode mode = board.Mode;
+            bool canRetryInitialSelection = target is not null;
+            int idleReads = 0;
             while (entries < SudokuBoard.CellCount)
             {
                 if (control.Check()) RefreshAfterPause();
@@ -40,6 +49,13 @@ internal sealed class SingleGame(WindowsDesktop desktop, GameHudReader hudReader
                         if (frame.End is GameEnd.Failed or GameEnd.Interrupted)
                             return Finish(frame.End, EndReason(frame.End), attempts == 0 ? 2 : 1);
                     }
+                    else if (board.Cells.Any(cell => cell.Reading.State == DigitState.Notes) && idleReads++ < 2)
+                    {
+                        // A transient cell overlay can resemble a small candidate mark after an entry.
+                        control.Wait(350);
+                        RefreshAfterPause();
+                        continue;
+                    }
                     return Finish(GameEnd.None, ice?.Reason ?? solved.Reason ?? "There is no reliable next entry or confirmed completion.", 1);
                 }
 
@@ -52,23 +68,48 @@ internal sealed class SingleGame(WindowsDesktop desktop, GameHudReader hudReader
                     RefreshAfterPause();
                     continue;
                 }
-                using (Bitmap selection = desktop.Capture(position))
+                // The game's cursor glow can hide the selection or resemble a candidate mark.
+                desktop.MovePointer(position, new Point(board.Geometry.Bounds.Left / 2,
+                    board.Geometry.Bounds.Top + board.Geometry.Bounds.Height / 2));
+                Point? button = null;
+                bool paused = false;
+                bool blank = false;
+                bool selected = false;
+                for (int attempt = 0; attempt < 6; attempt++)
                 {
+                    if (control.Wait(attempt == 0 ? 60 : 115))
+                    {
+                        paused = true;
+                        break;
+                    }
+                    using Bitmap selection = desktop.Capture(position);
                     var pixels = new PixelImage(selection);
                     Rectangle cell = board.Geometry.Cell(row, column);
-                    if (!GameInteraction.CellIsSelected(pixels, cell)
-                        || DigitReader.Read(pixels, cell, mode == GameMode.Irregular).State != DigitState.Blank)
-                        return Finish(GameEnd.None, $"Could not confirm selection of empty R{action.Row}C{action.Column}.", 1);
-
-                    Point button = GameInteraction.FindNumberButton(pixels, board.Geometry, action.Digit)
-                        ?? throw new InvalidOperationException($"The game's number button {action.Digit} is unavailable.");
-                    if (control.Check())
+                    blank = DigitReader.Read(pixels, cell, mode == GameMode.Irregular).State == DigitState.Blank;
+                    selected = GameInteraction.CellIsSelected(pixels, cell);
+                    if (blank && selected)
                     {
-                        RefreshAfterPause();
-                        continue;
+                        button = GameInteraction.FindNumberButton(pixels, board.Geometry, action.Digit)
+                            ?? throw new InvalidOperationException($"The game's number button {action.Digit} is unavailable.");
+                        break;
                     }
-                    desktop.Click(position, button);
                 }
+                if (paused || (button is null && blank && canRetryInitialSelection))
+                {
+                    canRetryInitialSelection = false;
+                    RefreshAfterPause();
+                    continue;
+                }
+                if (button is null)
+                    return Finish(GameEnd.None,
+                        $"Could not confirm selection of empty R{action.Row}C{action.Column} (selected: {selected}, blank: {blank}).", 1);
+                canRetryInitialSelection = false;
+                if (control.Check())
+                {
+                    RefreshAfterPause();
+                    continue;
+                }
+                desktop.Click(position, button.Value);
                 attempts++;
                 logger?.LogInformation("Sent {Digit} to R{Row}C{Column}; checking game response.", action.Digit, action.Row, action.Column);
 
@@ -76,15 +117,16 @@ internal sealed class SingleGame(WindowsDesktop desktop, GameHudReader hudReader
                 if (frame.End is GameEnd.Failed or GameEnd.Interrupted)
                     return Finish(frame.End, EndReason(frame.End), 1);
                 entries++;
+                idleReads = 0;
                 if (frame.End == GameEnd.Complete) return Finish(GameEnd.Complete, null, 0);
-                board = RequireActive(frame, mode);
+                board = RequireActive(frame, mode, target);
             }
             return Finish(GameEnd.None, "The maximum number of board entries was reached.", 1);
 
             void RefreshAfterPause()
             {
                 frame = Observe(desktop.ReadPosition(position.Handle), mode);
-                board = RequireActive(frame, mode);
+                board = RequireActive(frame, mode, target);
             }
 
             LiveGameFrame WaitForEntry(nint handle, LiveGameFrame previous, FillSuggestion action)
@@ -171,12 +213,14 @@ internal sealed class SingleGame(WindowsDesktop desktop, GameHudReader hudReader
         return SudokuSolver.Solve(puzzle, cancellationToken);
     }
 
-    public static ObservedBoard RequireActive(LiveGameFrame frame, GameMode expected)
+    public static ObservedBoard RequireActive(LiveGameFrame frame, GameMode expected, GameTarget? target = null)
     {
         if (frame.End != GameEnd.None || frame.Board is null || frame.Hud is null)
             throw new InvalidOperationException("A live, unobstructed numeric game board is required.");
         if (expected != GameMode.Unknown && frame.Hud.Mode != expected)
             throw new InvalidOperationException("The displayed game mode differs from the requested mode.");
+        if (target is not null && !target.Matches(frame.Hud))
+            throw new InvalidOperationException("The difficulty or game entry differs from the requested game.");
         if (frame.Board.Regions is null)
             throw new InvalidOperationException("The game board does not have a verified region map.");
         if (frame.Board.Cells.Any(cell => !cell.HasIce && cell.Reading.State == DigitState.Unknown))
