@@ -1,6 +1,6 @@
 # SudokuPilot MVP 实施计划
 
-实施依据为 [项目规划](SudokuPilot.md) 与 [仓库工作约定](../AGENTS.md)。执行顺序、依赖和完成状态见 [MVP 任务清单](tasks/mvp/tasks.md)。
+实施依据为 [项目规划](SudokuPilot.md) 与 [仓库工作约定](../AGENTS.md)。执行顺序、依赖和完成状态见 [MVP 任务清单](tasks/mvp/tasks.md)。六个阶段已通过 [MVP 验收](testing/2026-12-10-mvp-acceptance.md)。
 
 ## 目标与边界
 
