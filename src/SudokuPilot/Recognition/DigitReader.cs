@@ -39,13 +39,13 @@ internal static class DigitReader
         if (background < 147) return new(DigitState.Unknown);
 
         int threshold = background - Math.Max(31, background / 6);
-        if (coloredBorders) threshold = Math.Min(150, threshold);
         var ink = new bool[size];
         int count = 0;
         for (int y = 0; y < area.Height; y++)
         for (int x = 0; x < area.Width; x++)
         {
-            if (image[area.X + x, area.Y + y].Lightness > threshold) continue;
+            Rgb pixel = image[area.X + x, area.Y + y];
+            if (pixel.Lightness > threshold || (coloredBorders && pixel.Lightness > 150 && !IsBlueInk(pixel))) continue;
             ink[y * area.Width + x] = true;
             count++;
         }
@@ -76,7 +76,7 @@ internal static class DigitReader
         {
             ink[index] = true;
             Rgb pixel = image[area.Left + index % area.Width, area.Top + index / area.Width];
-            if (pixel.Blue > pixel.Red + 40 && pixel.Green > pixel.Red + 12) blue++;
+            if (IsBlueInk(pixel)) blue++;
             if (pixel.Red > pixel.Blue + 38 && pixel.Red > pixel.Green + 32) red++;
         }
         if (red > component.Count / 3) return new(DigitState.Unknown);
@@ -96,6 +96,9 @@ internal static class DigitReader
         DigitState state = blue > component.Count / 2 ? DigitState.Entered : DigitState.Given;
         return new(state, matches[0].Digit, matches[0].Score);
     }
+
+    private static bool IsBlueInk(Rgb pixel) => pixel.Red < 145 && pixel.Blue > pixel.Red + 40
+        && pixel.Green > pixel.Red + 12 && pixel.Blue > pixel.Green + 29;
 
     private static List<int> LargestComponent(bool[] ink, int width, int height)
     {

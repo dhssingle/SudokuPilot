@@ -71,6 +71,38 @@ internal sealed class WindowsDesktop
         }
     }
 
+    public void Click(WindowPosition expected, Point clientPoint)
+    {
+        EnsureSamePosition(expected);
+        var screen = new Point(expected.Client.X + clientPoint.X, expected.Client.Y + clientPoint.Y);
+        if (!expected.Client.Contains(screen) || !PointBelongsTo(expected.Handle, screen))
+            throw new InvalidOperationException("The intended input point is outside the unobstructed game window.");
+
+        if (KeyIsDown(0x01) || KeyIsDown(0x10) || KeyIsDown(0x11) || KeyIsDown(0x12))
+            throw new InvalidOperationException("Release the mouse button and keyboard modifiers before input.");
+        if (!Native.SetCursorPos(screen.X, screen.Y))
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not position the pointer.");
+
+        EnsureSamePosition(expected);
+        if (!PointBelongsTo(expected.Handle, screen))
+            throw new InvalidOperationException("The game input point is no longer unobstructed.");
+
+        Native.Input[] events = [MouseInput(0x0002), MouseInput(0x0004)];
+        uint sent = Native.SendInput((uint)events.Length, events, Marshal.SizeOf<Native.Input>());
+        if (sent != events.Length)
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "Windows did not accept all input events.");
+    }
+
+    public static bool KeyIsDown(int key) => (Native.GetAsyncKeyState(key) & 0x8000) != 0;
+
+    private static Native.Input MouseInput(uint flags) => new() { Mouse = new() { Flags = flags } };
+
+    private static bool PointBelongsTo(nint window, Point screen)
+    {
+        nint child = Native.WindowFromPoint(new Native.Point { X = screen.X, Y = screen.Y });
+        return child != 0 && Native.GetAncestor(child, 2) == window;
+    }
+
     private void EnsureSamePosition(WindowPosition expected)
     {
         if (ReadPosition(expected.Handle) != expected)
@@ -125,6 +157,17 @@ internal sealed class WindowsDesktop
         [StructLayout(LayoutKind.Sequential)]
         public struct Rect { public int Left, Top, Right, Bottom; }
 
+        [StructLayout(LayoutKind.Sequential)]
+        public struct MouseInput
+        {
+            public int X, Y;
+            public uint Data, Flags, Time;
+            public nuint ExtraInfo;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct Input { public uint Type; public MouseInput Mouse; }
+
         public delegate bool WindowCallback(nint window, nint parameter);
 
         [DllImport("user32.dll", SetLastError = true)]
@@ -135,6 +178,21 @@ internal sealed class WindowsDesktop
 
         [DllImport("user32.dll")]
         public static extern bool IsIconic(nint window);
+
+        [DllImport("user32.dll")]
+        public static extern short GetAsyncKeyState(int key);
+
+        [DllImport("user32.dll")]
+        public static extern nint WindowFromPoint(Point point);
+
+        [DllImport("user32.dll")]
+        public static extern nint GetAncestor(nint window, uint flags);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern bool SetCursorPos(int x, int y);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern uint SendInput(uint count, Input[] input, int size);
 
         [DllImport("user32.dll")]
         public static extern uint GetDpiForWindow(nint window);

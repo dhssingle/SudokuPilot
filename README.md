@@ -28,3 +28,13 @@ dotnet run --project src/SudokuPilot -- recognize --mode auto --input artifacts/
 识别结果包含数字、空白、候选笔记、未知格、冰块、置信度及区域映射。用 `--output DIRECTORY` 保存区域编号叠加图和未知格图片。用 `--mode classic`、`--mode irregular` 或 `--mode ice-breaker` 显式指定模式。`--corrections FILE` 可提供 `cells` 修正项数组，每项支持 `row`、`column`、`state` 和相应的 `digit`，也可提供完整的 `regions` 矩阵。区域修正经过九区连通性校验，冰遮挡格保留为未知状态。
 
 完整游戏帧可用 Windows 英语 OCR 读取英文游戏标题、每日挑战进度和完成提示。棋盘数字仍由内置模板处理。识别报告的 `hud` 字段记录读到的进度，可用 `recognize` 复查挑战结束截图。
+
+## 自动填数
+
+```powershell
+dotnet run --project src/SudokuPilot -- run --mode auto --dry-run
+dotnet run --project src/SudokuPilot -- run --mode classic
+dotnet run --project src/SudokuPilot -- run --mode irregular
+```
+
+先进入数字主题棋盘，启动命令后切回游戏并保持在前台。Dry-run 只输出计划，也可以用 `--input IMAGE` 从本地截图生成计划。实际填数会先确认游戏窗口、已选中的空格和游戏数字按钮，然后逐步回读。`F8` 暂停或继续，`Esc` 紧急停止。`--interval-ms` 可调整操作间隔。

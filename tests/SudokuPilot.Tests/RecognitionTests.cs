@@ -18,6 +18,8 @@ public sealed class RecognitionTests
         "3600820058?0000620?520070896802004?79170402605200?6001208?50716006738540045621038", 1)]
     [InlineData("irregular-daily.png", "Irregular",
         "608074052700400603006700428820037960500000036040600890070000200097000500063008000", 0)]
+    [InlineData("irregular-after-two-rows.png", "Irregular",
+        "618974352700400603936700428824537961500000036040600890070000200097000500063008000", 8)]
     public void RecognizesEntireBoardFromTrueGameFrames(string file, string mode, string digits, int entered)
     {
         using var image = new Bitmap(Path.Combine(AppContext.BaseDirectory, "fixtures", file));
