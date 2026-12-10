@@ -38,10 +38,24 @@ internal static class RecognizeCommand
             Corrections corrections = ReadCorrections(options.Value("--corrections"));
             using Bitmap image = input is null ? CaptureLive(cancellationToken) : new Bitmap(input);
             var timer = Stopwatch.StartNew();
-            BoardGeometry geometry = CaptureCommand.Locate(image, manualBoard, cancellationToken)
-                ?? throw new ArgumentException("No complete 9×9 board was detected. Use capture or provide --board.");
+            var pixels = new PixelImage(image);
+            BoardGeometry? geometry = manualBoard is null ? BoardLocator.Locate(pixels, cancellationToken)
+                : CaptureCommand.Locate(image, manualBoard, cancellationToken);
+            var hudReader = mode == GameMode.IceBreaker || pixels.Height >= 500 ? TryReadHud() : null;
+            if (geometry is null)
+            {
+                GameEnd end = hudReader?.ReadEnd(pixels, cancellationToken) ?? GameEnd.None;
+                output.WriteLine(JsonSerializer.Serialize(new
+                {
+                    Status = end == GameEnd.Complete ? "complete" : "boardNotFound",
+                    End = end
+                }, Json));
+                return end == GameEnd.Complete ? 0 : 1;
+            }
 
-            ObservedBoard observation = BoardReader.Read(new PixelImage(image), geometry, mode, cancellationToken, corrections.Regions);
+            GameHud? hud = hudReader?.Read(pixels, geometry, cancellationToken);
+            GameMode requested = mode != GameMode.Unknown ? mode : hud is { HasTimer: true } ? hud.Mode : GameMode.Unknown;
+            ObservedBoard observation = BoardReader.Read(pixels, geometry, requested, cancellationToken, corrections.Regions);
             foreach (var (index, reading) in corrections.Cells)
             {
                 if (observation.Cells[index].HasIce)
@@ -80,6 +94,7 @@ internal static class RecognizeCommand
                 Status = status,
                 Reason = reason,
                 observation.Mode,
+                Hud = hud,
                 RegionMapSource = corrections.Regions is null ? "visual" : "correction",
                 Board = CaptureCommand.Box(geometry.Bounds),
                 Cells = observation.Cells.Select(cell => cell.Reading.SolverValue).Chunk(9),
@@ -103,6 +118,12 @@ internal static class RecognizeCommand
     {
         var desktop = new WindowsDesktop();
         return desktop.Capture(desktop.WaitForGame(cancellationToken));
+    }
+
+    private static GameHudReader? TryReadHud()
+    {
+        try { return new GameHudReader(new GameTextReader()); }
+        catch (InvalidOperationException) { return null; }
     }
 
     private static Corrections ReadCorrections(string? path)

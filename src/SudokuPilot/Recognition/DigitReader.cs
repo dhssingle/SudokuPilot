@@ -18,10 +18,10 @@ internal static class DigitReader
     private const int TemplateHeight = 28;
     private static readonly Lazy<DigitTemplate[]> Templates = new(LoadTemplates);
 
-    public static DigitReading Read(PixelImage image, Rectangle cell)
+    public static DigitReading Read(PixelImage image, Rectangle cell, bool coloredBorders = false)
     {
-        int marginX = Math.Max(1, cell.Width / 10);
-        int marginY = Math.Max(1, cell.Height / 10);
+        int marginX = Math.Max(1, cell.Width / (coloredBorders ? 6 : 10));
+        int marginY = Math.Max(1, cell.Height / (coloredBorders ? 8 : 10));
         Rectangle area = Rectangle.Inflate(cell, -marginX, -marginY);
         Span<int> histogram = stackalloc int[256];
         histogram.Clear();
@@ -39,6 +39,7 @@ internal static class DigitReader
         if (background < 147) return new(DigitState.Unknown);
 
         int threshold = background - Math.Max(31, background / 6);
+        if (coloredBorders) threshold = Math.Min(150, threshold);
         var ink = new bool[size];
         int count = 0;
         for (int y = 0; y < area.Height; y++)

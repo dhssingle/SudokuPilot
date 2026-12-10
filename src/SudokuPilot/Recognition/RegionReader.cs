@@ -57,7 +57,7 @@ internal static class RegionReader
         => Enumerable.Range(0, SudokuBoard.CellCount)
             .All(index => regions[index] == regions[index / 27 * 27 + index % 9 / 3 * 3]);
 
-    public static bool HasClassicLayout(PixelImage image, BoardGeometry board, ObservedCell[] cells)
+    public static bool HasClassicLayout(PixelImage image, BoardGeometry board, bool[] ice)
     {
         int checkedEdges = 0;
         int checkedRegionEdges = 0;
@@ -66,11 +66,11 @@ internal static class RegionReader
         for (int column = 0; column < 9; column++)
         {
             int index = row * 9 + column;
-            if (cells[index].HasIce) continue;
+            if (ice[index]) continue;
 
             Rectangle rect = board.Cell(row, column);
-            if (column < 8 && !cells[index + 1].HasIce) Compare(column % 3 == 2, vertical: true);
-            if (row < 8 && !cells[index + 9].HasIce) Compare(row % 3 == 2, vertical: false);
+            if (column < 8 && !ice[index + 1]) Compare(column % 3 == 2, vertical: true);
+            if (row < 8 && !ice[index + 9]) Compare(row % 3 == 2, vertical: false);
 
             void Compare(bool expected, bool vertical)
             {

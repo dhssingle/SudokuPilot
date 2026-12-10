@@ -16,6 +16,8 @@ public sealed class RecognitionTests
         "3000820058?0000620?520070896802004?79170402605200?60012?8?50716006738540045621038", 0)]
     [InlineData("ice-after-one-move.png", "IceBreaker",
         "3600820058?0000620?520070896802004?79170402605200?6001208?50716006738540045621038", 1)]
+    [InlineData("irregular-daily.png", "Irregular",
+        "608074052700400603006700428820037960500000036040600890070000200097000500063008000", 0)]
     public void RecognizesEntireBoardFromTrueGameFrames(string file, string mode, string digits, int entered)
     {
         using var image = new Bitmap(Path.Combine(AppContext.BaseDirectory, "fixtures", file));
@@ -26,6 +28,11 @@ public sealed class RecognitionTests
         Assert.NotNull(observed.Regions);
         Assert.Equal(entered, observed.Cells.Count(cell => cell.Reading.State == DigitState.Entered));
         Assert.Equal(digits.Count(character => character == '?'), observed.Cells.Count(cell => cell.HasIce));
+        if (mode == "Irregular")
+        {
+            const string regions = "001122222001122223401133333400113335400155555466665557446677777466687778448888888";
+            Assert.Equal(regions.Select(value => value - '0'), Enumerable.Range(0, 81).Select(index => observed.Regions[index]));
+        }
         for (int index = 0; index < observed.Cells.Length; index++)
         {
             int? expected = digits[index] == '?' ? null : digits[index] - '0';

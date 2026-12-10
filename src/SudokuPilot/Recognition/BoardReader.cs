@@ -27,18 +27,11 @@ internal static class BoardReader
     public static ObservedBoard Read(PixelImage image, BoardGeometry board, GameMode requestedMode,
         CancellationToken cancellationToken, RegionMap? correctedRegions = null)
     {
-        var cells = new ObservedCell[SudokuBoard.CellCount];
-        for (int index = 0; index < cells.Length; index++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            Rectangle cell = board.Cell(index / 9, index % 9);
-            bool ice = HasIce(image, cell);
-            cells[index] = new(ice ? new(DigitState.Unknown) : DigitReader.Read(image, cell), ice);
-        }
-
-        bool anyIce = cells.Any(cell => cell.HasIce);
+        bool[] ice = Enumerable.Range(0, SudokuBoard.CellCount)
+            .Select(index => HasIce(image, board.Cell(index / 9, index % 9))).ToArray();
+        bool anyIce = ice.Contains(true);
         RegionMap? regions = correctedRegions ?? RegionReader.Read(image, board);
-        if (regions is null && anyIce && RegionReader.HasClassicLayout(image, board, cells))
+        if (regions is null && anyIce && RegionReader.HasClassicLayout(image, board, ice))
             regions = RegionMap.Classic;
         bool classicRegions = regions is not null && RegionReader.IsClassic(regions);
         GameMode auto = anyIce ? GameMode.IceBreaker : regions is null ? GameMode.Unknown
@@ -50,6 +43,15 @@ internal static class BoardReader
             || (mode == GameMode.Irregular && classicRegions))
             regions = null;
 
+        var cells = new ObservedCell[SudokuBoard.CellCount];
+        for (int index = 0; index < cells.Length; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Rectangle cell = board.Cell(index / 9, index % 9);
+            DigitReading reading = ice[index] ? new(DigitState.Unknown)
+                : DigitReader.Read(image, cell, mode == GameMode.Irregular);
+            cells[index] = new(reading, ice[index]);
+        }
         return new ObservedBoard(mode, board, regions, cells);
     }
 
