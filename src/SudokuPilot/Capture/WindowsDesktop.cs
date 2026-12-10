@@ -84,7 +84,8 @@ internal sealed class WindowsDesktop
             throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not position the pointer.");
 
         EnsureSamePosition(expected);
-        if (!PointBelongsTo(expected.Handle, screen))
+        if (!Native.GetCursorPos(out var cursor) || cursor.X != screen.X || cursor.Y != screen.Y
+            || !PointBelongsTo(expected.Handle, screen))
             throw new InvalidOperationException("The game input point is no longer unobstructed.");
 
         Native.Input[] events = [MouseInput(0x0002), MouseInput(0x0004)];
@@ -100,7 +101,8 @@ internal sealed class WindowsDesktop
     private static bool PointBelongsTo(nint window, Point screen)
     {
         nint child = Native.WindowFromPoint(new Native.Point { X = screen.X, Y = screen.Y });
-        return child != 0 && Native.GetAncestor(child, 2) == window;
+        nint root = Native.GetAncestor(window, 2);
+        return child != 0 && root != 0 && Native.GetAncestor(child, 2) == root;
     }
 
     private void EnsureSamePosition(WindowPosition expected)
@@ -190,6 +192,9 @@ internal sealed class WindowsDesktop
 
         [DllImport("user32.dll", SetLastError = true)]
         public static extern bool SetCursorPos(int x, int y);
+
+        [DllImport("user32.dll")]
+        public static extern bool GetCursorPos(out Point point);
 
         [DllImport("user32.dll", SetLastError = true)]
         public static extern uint SendInput(uint count, Input[] input, int size);

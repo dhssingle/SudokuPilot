@@ -12,7 +12,7 @@
 
 2026-12-10 的 Medium 每日挑战显示 `0/3 rows` 和 `Mistakes: 0/3`。区域内细灰线与区域之间的深色描边及彩色光晕可区分。实测布局有九个上下左右连通的区域，每区九格。[标注棋盘](../samples/recognition/README.md)
 
-SudokuPilot 自动填完第三行后显示 `Challenge Complete`，尚有空格时结束。普通局的实际完成画面待验证。
+SudokuPilot 自动填完第三行后显示 `Challenge Complete`，尚有空格时结束。Irregular Easy 普通局的不同区域布局经标注复核。逐格填完后显示 `Congratulations!`，结果页显示 0 次失误、0 次提示。
 
 ## Ice Breaker Daily Challenge
 

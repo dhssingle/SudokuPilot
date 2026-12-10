@@ -22,6 +22,8 @@ public sealed class RecognitionTests
         "608074052700400603006700428820037960500000036040600890070000200097000500063008000", 0)]
     [InlineData("irregular-after-two-rows.png", "Irregular",
         "618974352700400603936700428824537961500000036040600890070000200097000500063008000", 8)]
+    [InlineData("irregular-ordinary.png", "Irregular",
+        "028530470750318000039602504600000059270004830403057600580460300160009000390040006", 0)]
     public void RecognizesEntireBoardFromTrueGameFrames(string file, string mode, string digits, int entered)
     {
         using var image = new Bitmap(Path.Combine(AppContext.BaseDirectory, "fixtures", file));
@@ -34,7 +36,9 @@ public sealed class RecognitionTests
         Assert.Equal(digits.Count(character => character == '?'), observed.Cells.Count(cell => cell.HasIce));
         if (mode == "Irregular")
         {
-            const string regions = "001122222001122223401133333400113335400155555466665557446677777466687778448888888";
+            string regions = file == "irregular-ordinary.png"
+                ? "001122222001112233001112233000414333556444337566644447556677777556668778558888888"
+                : "001122222001122223401133333400113335400155555466665557446677777466687778448888888";
             Assert.Equal(regions.Select(value => value - '0'), Enumerable.Range(0, 81).Select(index => observed.Regions[index]));
         }
         for (int index = 0; index < observed.Cells.Length; index++)
@@ -73,5 +77,16 @@ public sealed class RecognitionTests
 
         Assert.Equal(DigitState.Notes, reading.State);
         Assert.Null(reading.Digit);
+    }
+
+    [Fact]
+    public void ReadsEnteredBlueFourBesideAnIrregularRegionBorder()
+    {
+        using var image = new Bitmap(Path.Combine(AppContext.BaseDirectory, "fixtures", "irregular-blue-four.png"));
+
+        DigitReading reading = DigitReader.Read(new PixelImage(image), new Rectangle(Point.Empty, image.Size), coloredBorders: true);
+
+        Assert.Equal(DigitState.Entered, reading.State);
+        Assert.Equal(4, reading.Digit);
     }
 }
