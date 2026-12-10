@@ -34,6 +34,8 @@ public sealed class GameHudTests
         Assert.Equal(GameEnd.Failed, GameHudReader.ParseEnd("Challenge Failed"));
         Assert.Equal(GameEnd.Interrupted, GameHudReader.ParseEnd("Leave Challenge?"));
         Assert.Equal(GameEnd.None, GameHudReader.ParseEnd("Complete 3 Columns"));
+        Assert.Equal(GameEnd.Complete, GameHudReader.ParseEnd("Congratulations! Easy Time 16:13 Best Time 00:41 Mistakes 0"));
+        Assert.Equal(GameEnd.None, GameHudReader.ParseEnd("Congratulations! A new award is unlocked."));
     }
 
     [Fact]
@@ -43,5 +45,13 @@ public sealed class GameHudTests
 
         Assert.Equal(GameMode.Irregular, hud.Mode);
         Assert.Equal(new ChallengeProgress(0, 3, ChallengeUnit.Rows, 0), hud.Challenge);
+    }
+
+    [Theory]
+    [InlineData("Classic Easy Time: 11:3O", true)]
+    [InlineData("Microsoft Sudoku Classic Irregular Daily Challenges", false)]
+    public void UsesTheModeAndDifficultyEvenWhenTheClockIsPartlyUnreadable(string text, bool active)
+    {
+        Assert.Equal(active, GameHudReader.Parse(text).HasActiveTitle);
     }
 }

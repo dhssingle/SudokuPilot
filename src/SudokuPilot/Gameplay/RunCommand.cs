@@ -54,14 +54,22 @@ internal static class RunCommand
             var desktop = new WindowsDesktop();
             WindowPosition position = desktop.WaitForGame(cancellationToken);
             var hudReader = new GameHudReader(new GameTextReader());
-            var control = new RunControl(messages, cancellationToken);
             LiveFrame frame = Observe(position);
+            for (int retry = 0; retry < 2 && frame.Board is null && frame.End == GameEnd.None; retry++)
+            {
+                cancellationToken.WaitHandle.WaitOne(150);
+                frame = Observe(desktop.ReadPosition(position.Handle));
+            }
             if (frame.End == GameEnd.Complete) return Finish("complete", null, 0);
 
             ObservedBoard board = RequireActive(frame, mode);
             mode = board.Mode;
             if (dryRun) return DryRun(board, frame.Hud, output, cancellationToken);
 
+            using var control = new RunControl(messages, cancellationToken);
+            frame = Observe(desktop.ReadPosition(position.Handle));
+            if (frame.End == GameEnd.Complete) return Finish("complete", null, 0);
+            board = RequireActive(frame, mode);
             while (entries < SudokuBoard.CellCount)
             {
                 if (control.Check()) RefreshAfterPause();
@@ -130,7 +138,7 @@ internal static class RunCommand
                 if (geometry is null) return new(window, null, null, hudReader.ReadEnd(pixels, cancellationToken));
 
                 GameHud hud = hudReader.Read(pixels, geometry, cancellationToken);
-                if (hud.Mode == GameMode.Unknown || (!hud.HasTimer && hud.Challenge is null && hud.Ice is null))
+                if (hud.Mode == GameMode.Unknown || (!hud.HasActiveTitle && !hud.HasTimer && hud.Challenge is null && hud.Ice is null))
                     return new(window, null, hud, hudReader.ReadEnd(pixels, cancellationToken));
 
                 GameMode requested = mode == GameMode.Unknown ? hud.Mode : mode;

@@ -16,13 +16,13 @@ internal static class Program
             cancellation.Cancel();
         };
         Console.CancelKeyPress += cancel;
-        using ILoggerFactory? logging = args is ["run", ..]
-            ? LoggerFactory.Create(builder => builder
-                .AddSimpleConsole(options => options.SingleLine = true)
-                .AddConsole(options => options.LogToStandardErrorThreshold = LogLevel.Trace))
-            : null;
         try
         {
+            using ILoggerFactory? logging = args is ["run", ..]
+                ? LoggerFactory.Create(builder => builder
+                    .AddSimpleConsole(options => options.SingleLine = true)
+                    .AddConsole(options => options.LogToStandardErrorThreshold = LogLevel.Trace))
+                : null;
             return Run(args, Console.Out, Console.Error, cancellation.Token, logging?.CreateLogger("SudokuPilot.Run"));
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)

@@ -12,7 +12,8 @@ internal enum ChallengeUnit { Rows, Columns, Regions, Cells }
 
 internal sealed record ChallengeProgress(int Completed, int Goal, ChallengeUnit Unit, int? Mistakes);
 
-internal sealed record GameHud(GameMode Mode, bool HasTimer, IceProgress? Ice, ChallengeProgress? Challenge = null);
+internal sealed record GameHud(GameMode Mode, bool HasTimer, IceProgress? Ice, ChallengeProgress? Challenge = null,
+    bool HasActiveTitle = false);
 
 internal sealed partial class GameHudReader(GameTextReader text)
 {
@@ -70,12 +71,13 @@ internal sealed partial class GameHudReader(GameTextReader text)
                 mistakes.Success && int.TryParse(mistakes.Groups[1].Value, out int errors) ? errors : null);
         }
 
-        return new(mode, Timer().IsMatch(text), ice, challenge);
+        return new(mode, Timer().IsMatch(text), ice, challenge, ActiveTitle().IsMatch(text));
     }
 
     internal static GameEnd ParseEnd(string text)
     {
-        if (Complete().IsMatch(text)) return GameEnd.Complete;
+        if (Complete().IsMatch(text) || (Congratulations().IsMatch(text) && OrdinaryResultStats().IsMatch(text)))
+            return GameEnd.Complete;
         if (Failed().IsMatch(text)) return GameEnd.Failed;
         if (Interrupted().IsMatch(text)) return GameEnd.Interrupted;
         return GameEnd.None;
@@ -95,6 +97,9 @@ internal sealed partial class GameHudReader(GameTextReader text)
     [GeneratedRegex(@"\bTime\s*[:.]?\s*\d{1,3}\s*[:.]\s*\d{2}\b", Options)]
     private static partial Regex Timer();
 
+    [GeneratedRegex(@"\b(?:Classic|Irregular|Ice\s*Breaker)\s+(?:Easy|Medium|Hard|Expert|Master|Grandmaster)\b", Options)]
+    private static partial Regex ActiveTitle();
+
     [GeneratedRegex(@"\b(\d{1,2})\s*/\s*(\d{1,2})\s+Cleared\b", Options)]
     private static partial Regex IceCount();
 
@@ -109,6 +114,12 @@ internal sealed partial class GameHudReader(GameTextReader text)
 
     [GeneratedRegex(@"\b(?:Challenge|Puzzle)\s+Complete\b", Options)]
     private static partial Regex Complete();
+
+    [GeneratedRegex(@"\bCongratulations\b", Options)]
+    private static partial Regex Congratulations();
+
+    [GeneratedRegex(@"\b(?:Best\s+Time|Hints\s+Used)\b", Options)]
+    private static partial Regex OrdinaryResultStats();
 
     [GeneratedRegex(@"\b(?:Challenge\s+Failed|Out\s+of\s+Moves|Too\s+Many\s+Mistakes)\b", Options)]
     private static partial Regex Failed();
