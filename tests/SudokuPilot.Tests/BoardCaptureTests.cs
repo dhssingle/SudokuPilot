@@ -51,4 +51,16 @@ public sealed class BoardCaptureTests
         Assert.Throws<ArgumentException>(() => CaptureCommand.Locate(image, new Rectangle(80, 90, 300, 300), default));
         Assert.Equal(new Rectangle(30, 20, 300, 300), CaptureCommand.Locate(image, new Rectangle(30, 20, 300, 300), default)!.Bounds);
     }
+
+    [Fact]
+    public void ReadsPhysicalPixelsRegardlessOfImageDpiMetadata()
+    {
+        using var image = new Bitmap(200, 200);
+        image.SetResolution(120, 120);
+        image.SetPixel(185, 180, Color.Blue);
+
+        var pixels = new PixelImage(image);
+
+        Assert.Equal(new Rgb(0, 0, 255), pixels[185, 180]);
+    }
 }

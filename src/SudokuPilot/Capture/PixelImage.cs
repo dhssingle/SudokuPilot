@@ -21,14 +21,15 @@ internal sealed class PixelImage
     {
         Width = source.Width;
         Height = source.Height;
+        var bounds = new Rectangle(0, 0, Width, Height);
         using var bitmap = new Bitmap(Width, Height, PixelFormat.Format24bppRgb);
         using (var graphics = Graphics.FromImage(bitmap))
         {
+            graphics.PageUnit = GraphicsUnit.Pixel;
             graphics.Clear(Color.White);
-            graphics.DrawImageUnscaled(source, 0, 0);
+            graphics.DrawImage(source, bounds, 0, 0, Width, Height, GraphicsUnit.Pixel);
         }
 
-        var bounds = new Rectangle(0, 0, Width, Height);
         BitmapData data = bitmap.LockBits(bounds, ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
         try
         {
