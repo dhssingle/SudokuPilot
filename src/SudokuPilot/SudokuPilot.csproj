@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.12" />
     <InternalsVisibleTo Include="SudokuPilot.Tests" />
     <EmbeddedResource Include="Recognition/digits.json" />
   </ItemGroup>

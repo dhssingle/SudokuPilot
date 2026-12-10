@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
@@ -14,7 +15,7 @@ internal static class RunCommand
     private const string Usage = "Usage: SudokuPilot run [--mode auto|classic|irregular|ice-breaker] [--dry-run] "
         + "[--input IMAGE] [--board X,Y,WIDTH,HEIGHT] [--interval-ms N]";
 
-    public static int Run(string[] args, TextWriter output, TextWriter messages, CancellationToken cancellationToken)
+    public static int Run(string[] args, TextWriter output, TextWriter messages, CancellationToken cancellationToken, ILogger? logger)
     {
         if (args is ["--help" or "-h"])
         {
@@ -106,7 +107,7 @@ internal static class RunCommand
                     desktop.Click(position, button);
                 }
                 attempts++;
-                messages.WriteLine($"Sent {action.Digit} to R{action.Row}C{action.Column}; checking game response.");
+                logger?.LogInformation("Sent {Digit} to R{Row}C{Column}; checking game response.", action.Digit, action.Row, action.Column);
 
                 frame = WaitForEntry(position.Handle, frame, action);
                 entries++;

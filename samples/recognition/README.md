@@ -8,5 +8,6 @@
 | `classic-maximized.png` | 同一棋盘最大化，R1C1 已填入蓝色的 `9`，包含选中和同值高亮。 |
 | `ice-initial.png` | 2026-12-10 Ice Breaker Easy 每日挑战，六个冰块为未知格。 |
 | `ice-after-one-move.png` | 同一挑战在 R1C2 填入 `6` 后，五个冰块留在棋盘。 |
+| `ice-medium.png` | 2026-12-09 Ice Breaker Medium 每日挑战初始盘面，目标为 11 步内清除七块冰。SudokuPilot 实际使用六步通关。 |
 | `irregular-daily.png` | 2026-12-10 Irregular Medium 每日挑战，目标为完成三行。没有预置区域模板，测试用标注核对逐格归属。 |
 | `irregular-after-two-rows.png` | 同一挑战在自动填完两行后，进度为 `2/3 rows`、失误为 `0/3`。R3C2 的蓝色数字 `3` 补充识别模板，用于回归先前的低置信度停止。 |

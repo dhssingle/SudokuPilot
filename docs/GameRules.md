@@ -28,3 +28,5 @@ SudokuPilot 自动填完第三行后显示 `Challenge Complete`，尚有空格�
 真机观察到完整、有一些裂纹和高度破裂三种外观，依次受击后清除。实测填数每次扣一步，同一行和列的多个冰块可被同一步击中。开始和首步后的标注裁图见 [真机识别样本](../samples/recognition/README.md)。本次操作由试验工具人工选格，SudokuPilot 自动规划的真机验收见 T10。
 
 ![Ice Breaker 显示 Challenge Complete](testing/assets/ice-challenge-complete.png)
+
+作为独立自动验收，SudokuPilot 在 2026-12-09 的 Ice Breaker Medium 关卡读到 11 步内清除七块冰的目标。程序自动填入六格，每步按实际裂纹和剩余步数重新规划，最终读到 `Challenge Complete`。该关卡初始盘面也加入了离线识别回归。

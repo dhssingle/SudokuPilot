@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using SudokuPilot.Capture;
 using SudokuPilot.Gameplay;
 using SudokuPilot.Recognition;
@@ -15,9 +16,14 @@ internal static class Program
             cancellation.Cancel();
         };
         Console.CancelKeyPress += cancel;
+        using ILoggerFactory? logging = args is ["run", ..]
+            ? LoggerFactory.Create(builder => builder
+                .AddSimpleConsole(options => options.SingleLine = true)
+                .AddConsole(options => options.LogToStandardErrorThreshold = LogLevel.Trace))
+            : null;
         try
         {
-            return Run(args, Console.Out, Console.Error, cancellation.Token);
+            return Run(args, Console.Out, Console.Error, cancellation.Token, logging?.CreateLogger("SudokuPilot.Run"));
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
@@ -31,7 +37,7 @@ internal static class Program
     }
 
     internal static int Run(
-        string[] args, TextWriter output, TextWriter error, CancellationToken cancellationToken = default)
+        string[] args, TextWriter output, TextWriter error, CancellationToken cancellationToken = default, ILogger? logger = null)
     {
         if (args.Length == 0 || args is ["help" or "--help" or "-h"])
         {
@@ -50,7 +56,7 @@ internal static class Program
             return RecognizeCommand.Run(args[1..], output, error, cancellationToken);
 
         if (args[0] == "run")
-            return RunCommand.Run(args[1..], output, error, cancellationToken);
+            return RunCommand.Run(args[1..], output, error, cancellationToken, logger);
 
         error.WriteLine($"Unknown command '{args[0]}'. Use --help for usage.");
         return 2;
