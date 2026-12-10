@@ -6,7 +6,7 @@ namespace SudokuPilot.Recognition;
 
 internal enum GameMode { Unknown, Classic, Irregular, IceBreaker }
 
-internal sealed record ObservedCell(DigitReading Reading, bool HasIce);
+internal sealed record ObservedCell(DigitReading Reading, bool HasIce, int? IceHits = 0);
 
 internal sealed record ObservedBoard(GameMode Mode, BoardGeometry Geometry, RegionMap? Regions, ObservedCell[] Cells)
 {
@@ -28,7 +28,7 @@ internal static class BoardReader
         CancellationToken cancellationToken, RegionMap? correctedRegions = null)
     {
         bool[] ice = Enumerable.Range(0, SudokuBoard.CellCount)
-            .Select(index => HasIce(image, board.Cell(index / 9, index % 9))).ToArray();
+            .Select(index => IceReader.IsIce(image, board.Cell(index / 9, index % 9))).ToArray();
         bool anyIce = ice.Contains(true);
         RegionMap? regions = correctedRegions ?? RegionReader.Read(image, board);
         if (regions is null && anyIce && RegionReader.HasClassicLayout(image, board, ice))
@@ -50,21 +50,8 @@ internal static class BoardReader
             Rectangle cell = board.Cell(index / 9, index % 9);
             DigitReading reading = ice[index] ? new(DigitState.Unknown)
                 : DigitReader.Read(image, cell, mode == GameMode.Irregular);
-            cells[index] = new(reading, ice[index]);
+            cells[index] = new(reading, ice[index], ice[index] ? IceReader.HitsRemaining(image, cell) : 0);
         }
         return new ObservedBoard(mode, board, regions, cells);
-    }
-
-    private static bool HasIce(PixelImage image, Rectangle cell)
-    {
-        int votes = 0;
-        for (int y = 1; y < 8; y++)
-        for (int x = 1; x < 8; x++)
-        {
-            Rgb pixel = image[cell.Left + x * cell.Width / 8, cell.Top + y * cell.Height / 8];
-            if (pixel.Green >= 130 && pixel.Blue >= 145 && Math.Min(pixel.Green, pixel.Blue) > pixel.Red + 37)
-                votes++;
-        }
-        return votes >= 28;
     }
 }

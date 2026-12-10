@@ -44,7 +44,9 @@ internal static class RunCommand
                 BoardGeometry geometry = Locate(pixels, manualBounds, cancellationToken)
                     ?? throw new InvalidOperationException("No complete 9×9 board was detected in the input image.");
                 ObservedBoard observation = BoardReader.Read(pixels, geometry, mode, cancellationToken);
-                return DryRun(observation, null, output, cancellationToken);
+                GameHud? offlineHud = geometry.Bounds.Top >= 45
+                    ? GameHudReader.TryCreate()?.Read(pixels, geometry, cancellationToken) : null;
+                return DryRun(observation, offlineHud, output, cancellationToken);
             }
 
             if (!dryRun) messages.WriteLine("Waiting for Microsoft Sudoku. F8 pauses or resumes, Esc stops.");
@@ -59,25 +61,24 @@ internal static class RunCommand
             mode = board.Mode;
             if (dryRun) return DryRun(board, frame.Hud, output, cancellationToken);
 
-            if (mode == GameMode.IceBreaker)
-                throw new InvalidOperationException("Ice Breaker requires a verified ice planning strategy before live input.");
-
             while (entries < SudokuBoard.CellCount)
             {
                 if (control.Check()) RefreshAfterPause();
                 SolveResult solved = Solve(board, cancellationToken);
-                FillSuggestion[] plan = GameInteraction.Plan(board, solved, frame.Hud?.Challenge);
-                if (plan.Length == 0)
+                IcePlan? ice = mode == GameMode.IceBreaker ? IcePlanner.Plan(board, solved, frame.Hud?.Ice, cancellationToken) : null;
+                FillSuggestion? action = ice is not null ? ice.Next
+                    : GameInteraction.Plan(board, solved, frame.Hud?.Challenge).FirstOrDefault();
+                if (action is null)
                 {
-                    if (board.Cells.All(cell => cell.Reading.Digit is > 0))
+                    if (board.Cells.All(cell => cell.Reading.Digit is > 0)
+                        || frame.Hud?.Ice is { } goal && goal.Cleared == goal.Goal)
                     {
                         frame = WaitForEnd(position.Handle);
                         if (frame.End == GameEnd.Complete) return Finish("complete", null, 0);
                     }
-                    return Finish("stopped", "There is no reliable next entry or confirmed completion.", 1);
+                    return Finish("stopped", ice?.Reason ?? solved.Reason ?? "There is no reliable next entry or confirmed completion.", 1);
                 }
 
-                FillSuggestion action = plan[0];
                 int row = action.Row - 1;
                 int column = action.Column - 1;
                 position = frame.Position;
@@ -139,7 +140,7 @@ internal static class RunCommand
             LiveFrame WaitForEntry(nint handle, LiveFrame previous, FillSuggestion action)
             {
                 var waiting = Stopwatch.StartNew();
-                if (control.Wait(Math.Max(interval, 280))) waiting.Restart();
+                if (control.Wait(Math.Max(interval, mode == GameMode.IceBreaker ? 700 : 280))) waiting.Restart();
                 int stableReads = 0;
                 while (waiting.Elapsed < TimeSpan.FromSeconds(6))
                 {
@@ -150,7 +151,9 @@ internal static class RunCommand
 
                     if (candidate.Board is not null && candidate.Hud?.Mode == mode
                         && GameInteraction.MatchesReadback(previous.Board!, candidate.Board, action)
-                        && ChallengeStillActive(previous.Hud?.Challenge, candidate.Hud.Challenge))
+                        && (mode == GameMode.IceBreaker
+                            ? IcePlanner.MatchesReadback(previous.Board!, candidate.Board, action, previous.Hud?.Ice, candidate.Hud.Ice)
+                            : ChallengeStillActive(previous.Hud?.Challenge, candidate.Hud.Challenge)))
                     {
                         if (++stableReads >= 2 && waiting.ElapsedMilliseconds >= 650) return candidate;
                     }
@@ -202,7 +205,13 @@ internal static class RunCommand
     private static int DryRun(ObservedBoard board, GameHud? hud, TextWriter output, CancellationToken cancellationToken)
     {
         SolveResult solved = Solve(board, cancellationToken);
-        FillSuggestion[] actions = GameInteraction.Plan(board, solved, hud?.Challenge);
+        IcePlan? ice = board.Mode == GameMode.IceBreaker ? IcePlanner.Plan(board, solved, hud?.Ice, cancellationToken) : null;
+        FillSuggestion[] actions = ice switch
+        {
+            null => GameInteraction.Plan(board, solved, hud?.Challenge),
+            { Next: { } step } => [step],
+            _ => []
+        };
         output.WriteLine(JsonSerializer.Serialize(new
         {
             Status = "dryRun",
@@ -212,11 +221,13 @@ internal static class RunCommand
             Regions = Enumerable.Range(0, 81).Select(index => board.Regions![index]).Chunk(9),
             Hud = hud,
             Solve = solved.Status,
-            solved.Reason,
+            Reason = solved.Reason ?? ice?.Reason,
+            IcePlanMoves = ice?.PlannedMoves,
             Actions = actions,
-            Entries = 0
+            Entries = 0,
+            InputAttempts = 0
         }, RecognizeCommand.Json));
-        return solved.Status is SolveStatus.Invalid or SolveStatus.Unsolvable ? 1 : 0;
+        return solved.Status is SolveStatus.Invalid or SolveStatus.Unsolvable || ice is { Next: null } ? 1 : 0;
     }
 
     private static SolveResult Solve(ObservedBoard board, CancellationToken cancellationToken)

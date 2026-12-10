@@ -16,6 +16,12 @@ internal sealed record GameHud(GameMode Mode, bool HasTimer, IceProgress? Ice, C
 
 internal sealed partial class GameHudReader(GameTextReader text)
 {
+    public static GameHudReader? TryCreate()
+    {
+        try { return new GameHudReader(new GameTextReader()); }
+        catch (InvalidOperationException) { return null; }
+    }
+
     public GameHud Read(PixelImage image, BoardGeometry board, CancellationToken cancellationToken)
     {
         if (board.Bounds.Top < 45) return new(GameMode.Unknown, false, null);

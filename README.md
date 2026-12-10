@@ -35,6 +35,9 @@ dotnet run --project src/SudokuPilot -- recognize --mode auto --input artifacts/
 dotnet run --project src/SudokuPilot -- run --mode auto --dry-run
 dotnet run --project src/SudokuPilot -- run --mode classic
 dotnet run --project src/SudokuPilot -- run --mode irregular
+dotnet run --project src/SudokuPilot -- run --mode ice-breaker
 ```
 
 先进入数字主题棋盘，启动命令后切回游戏并保持在前台。Dry-run 只输出计划，也可以用 `--input IMAGE` 从本地截图生成计划。实际填数会先确认游戏窗口、已选中的空格和游戏数字按钮，然后逐步回读。`F8` 暂停或继续，`Esc` 紧急停止。`--interval-ms` 可调整操作间隔。
+
+Ice Breaker 每步根据实测的横纵冲击规则、冰块状态和剩余步数重新规划。用包含挑战状态栏的完整图片做 Ice Breaker Dry-run 时，报告当前可验证的下一步以及该步所在计划的步数。

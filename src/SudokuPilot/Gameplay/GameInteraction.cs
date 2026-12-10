@@ -77,7 +77,8 @@ internal static class GameInteraction
             int? prior = before.Cells[index].Reading.SolverValue;
             int? current = after.Cells[index].Reading.SolverValue;
             if (prior is not null && prior != current) return false;
-            if (before.Cells[index].HasIce && current is > 0) return false;
+            if (before.Cells[index].HasIce && current is > 0 && after.Cells[index].Reading.State != DigitState.Given)
+                return false;
         }
         return true;
     }

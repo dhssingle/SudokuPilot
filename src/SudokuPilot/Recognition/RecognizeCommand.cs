@@ -41,7 +41,7 @@ internal static class RecognizeCommand
             var pixels = new PixelImage(image);
             BoardGeometry? geometry = manualBoard is null ? BoardLocator.Locate(pixels, cancellationToken)
                 : CaptureCommand.Locate(image, manualBoard, cancellationToken);
-            var hudReader = mode == GameMode.IceBreaker || pixels.Height >= 500 ? TryReadHud() : null;
+            var hudReader = mode == GameMode.IceBreaker || pixels.Height >= 500 ? GameHudReader.TryCreate() : null;
             if (geometry is null)
             {
                 GameEnd end = hudReader?.ReadEnd(pixels, cancellationToken) ?? GameEnd.None;
@@ -87,6 +87,7 @@ internal static class RecognizeCommand
                 cell.Reading.Digit,
                 Confidence = Math.Round(cell.Reading.Confidence, 3),
                 cell.HasIce,
+                cell.IceHits,
                 Corrected = corrections.Cells.ContainsKey(index)
             });
             output.WriteLine(JsonSerializer.Serialize(new
@@ -118,12 +119,6 @@ internal static class RecognizeCommand
     {
         var desktop = new WindowsDesktop();
         return desktop.Capture(desktop.WaitForGame(cancellationToken));
-    }
-
-    private static GameHudReader? TryReadHud()
-    {
-        try { return new GameHudReader(new GameTextReader()); }
-        catch (InvalidOperationException) { return null; }
     }
 
     private static Corrections ReadCorrections(string? path)

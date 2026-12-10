@@ -5,7 +5,7 @@
 ## Classic
 
 - 普通局使用固定的 3×3 宫。开始后可选中空格并从键盘或游戏数字区输入。预设数字在采样画面为黑色，已接受的玩家数字为蓝色。[单格回读记录](testing/2026-12-10-classic-single-cell.md)
-- 每日挑战的目标与普通局的胜利画面待分别实测。
+- 2026-12-10 的 Easy 每日挑战显示 `0/3 columns`、`Mistakes: 0/3`。SudokuPilot 自动填写 14 格完成三列后识别到 `Challenge Complete`。普通局的胜利画面待验证。
 
 ## Irregular
 
