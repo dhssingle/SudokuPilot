@@ -25,11 +25,12 @@
 
 ## Phase 1 · 离线求解
 
-- [ ] **T04 初始化 .NET 解决方案与测试项目**
+- [x] **T04 初始化 .NET 解决方案与测试项目**
   - **目标与范围**　建立 `SudokuPilot.slnx`、CLI 主项目和 xUnit 测试项目，配置 .NET 10，并提供可运行的 CLI 入口。
   - **前置**　T01 确认 SDK 可用。
   - **验收**　Windows x64 可构建，CLI 可启动，测试项目被正确发现和执行。
   - **验证**　运行 `dotnet build SudokuPilot.slnx` 和 `dotnet test SudokuPilot.slnx`，用 CLI 帮助输出作为首个冒烟用例。
+  - **结果**　Windows x64 构建成功，0 警告、0 错误。2 项 xUnit 测试通过，CLI `--help` 输出正常。
 
 - [ ] **T05 实现共享求解器和离线 `solve`**
   - **目标与范围**　实现棋盘与区域映射校验、行列区约束、唯一性检查及确定性取值推导。通过 `solve --input board.json` 接受离线棋盘，输出求解状态和适用的解或确定性填数建议。

@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/SudokuPilot/SudokuPilot.csproj" />
+  <Project Path="tests/SudokuPilot.Tests/SudokuPilot.Tests.csproj" />
+</Solution>
