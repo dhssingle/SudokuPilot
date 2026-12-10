@@ -1,4 +1,5 @@
 using SudokuPilot.Capture;
+using SudokuPilot.Recognition;
 
 namespace SudokuPilot;
 
@@ -34,7 +35,7 @@ internal static class Program
         if (args.Length == 0 || args is ["help" or "--help" or "-h"])
         {
             output.WriteLine("SudokuPilot — Microsoft Sudoku command-line tool");
-            output.WriteLine("Usage: SudokuPilot --help | capture [OPTIONS] | solve --input FILE");
+            output.WriteLine("Usage: SudokuPilot --help | capture [OPTIONS] | recognize [OPTIONS] | solve --input FILE");
             return 0;
         }
 
@@ -43,6 +44,9 @@ internal static class Program
 
         if (args[0] == "capture")
             return CaptureCommand.Run(args[1..], output, error, cancellationToken);
+
+        if (args[0] == "recognize")
+            return RecognizeCommand.Run(args[1..], output, error, cancellationToken);
 
         error.WriteLine($"Unknown command '{args[0]}'. Use --help for usage.");
         return 2;

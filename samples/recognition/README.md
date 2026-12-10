@@ -1,0 +1,10 @@
+# 真机识别样本
+
+这些裁图来自 Microsoft Sudoku 2.13.10222.0 的真实棋盘，采集时为数字主题、120 DPI。文件仅含棋盘。整盘数字和预期游戏状态标注在 `RecognitionTests.cs`。
+
+| 文件 | 场景 |
+| --- | --- |
+| `classic-windowed.png` | 窗口状态下的 Classic Easy 初始棋盘。内置模板来自此棋盘中每个数字的一处已知格。 |
+| `classic-maximized.png` | 同一棋盘最大化，R1C1 已填入蓝色的 `9`，包含选中和同值高亮。 |
+| `ice-initial.png` | 2026-12-10 Ice Breaker Easy 每日挑战，六个冰块为未知格。 |
+| `ice-after-one-move.png` | 同一挑战在 R1C2 填入 `6` 后，五个冰块留在棋盘。 |

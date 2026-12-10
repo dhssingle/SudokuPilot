@@ -1,0 +1,66 @@
+using System.Drawing;
+using SudokuPilot.Capture;
+using SudokuPilot.Recognition;
+using Xunit;
+
+namespace SudokuPilot.Tests;
+
+public sealed class RecognitionTests
+{
+    [Theory]
+    [InlineData("classic-windowed.png", "Classic",
+        "030007005087450020500906000400021090009030106300649002003892004100365278826074030", 0)]
+    [InlineData("classic-maximized.png", "Classic",
+        "930007005087450020500906000400021090009030106300649002003892004100365278826074030", 1)]
+    [InlineData("ice-initial.png", "IceBreaker",
+        "3000820058?0000620?520070896802004?79170402605200?60012?8?50716006738540045621038", 0)]
+    [InlineData("ice-after-one-move.png", "IceBreaker",
+        "3600820058?0000620?520070896802004?79170402605200?6001208?50716006738540045621038", 1)]
+    public void RecognizesEntireBoardFromTrueGameFrames(string file, string mode, string digits, int entered)
+    {
+        using var image = new Bitmap(Path.Combine(AppContext.BaseDirectory, "fixtures", file));
+        ObservedBoard observed = BoardReader.Read(new PixelImage(image), new BoardGeometry(new Rectangle(Point.Empty, image.Size)),
+            GameMode.Unknown, default);
+
+        Assert.Equal(mode, observed.Mode.ToString());
+        Assert.NotNull(observed.Regions);
+        Assert.Equal(entered, observed.Cells.Count(cell => cell.Reading.State == DigitState.Entered));
+        Assert.Equal(digits.Count(character => character == '?'), observed.Cells.Count(cell => cell.HasIce));
+        for (int index = 0; index < observed.Cells.Length; index++)
+        {
+            int? expected = digits[index] == '?' ? null : digits[index] - '0';
+            Assert.Equal(expected, observed.Cells[index].Reading.SolverValue);
+        }
+    }
+
+    [Fact]
+    public void APlainWhiteGridForcedAsClassicDoesNotProduceARegionMap()
+    {
+        using var image = new Bitmap(360, 360);
+        using (var graphics = Graphics.FromImage(image)) graphics.Clear(Color.White);
+
+        var board = new BoardGeometry(new Rectangle(Point.Empty, image.Size));
+        ObservedBoard auto = BoardReader.Read(new PixelImage(image), board, GameMode.Unknown, default);
+        ObservedBoard manual = BoardReader.Read(new PixelImage(image), board, GameMode.Classic, default);
+
+        Assert.Equal(GameMode.Unknown, auto.Mode);
+        Assert.Null(manual.ToPuzzle());
+    }
+
+    [Fact]
+    public void SmallCandidateGlyphIsRecognizedAsNotes()
+    {
+        using var image = new Bitmap(72, 72);
+        using (var graphics = Graphics.FromImage(image))
+        using (var font = new Font("Segoe UI", 14, GraphicsUnit.Pixel))
+        {
+            graphics.Clear(Color.White);
+            graphics.DrawString("3", font, Brushes.Black, 16, 15);
+        }
+
+        DigitReading reading = DigitReader.Read(new PixelImage(image), new Rectangle(Point.Empty, image.Size));
+
+        Assert.Equal(DigitState.Notes, reading.State);
+        Assert.Null(reading.Digit);
+    }
+}

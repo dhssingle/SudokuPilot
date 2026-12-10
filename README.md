@@ -18,3 +18,11 @@ dotnet run --project src/SudokuPilot -- capture --input artifacts/live/frame.png
 ```
 
 真机截图时先进入棋盘，再运行命令并切回游戏前台。命令等待最多八秒。结果包含原始帧、棋盘裁图、单元格图片、网格叠加图和坐标报告。自动定位失败时，可检查 `frame.png` 后使用 `--board X,Y,WIDTH,HEIGHT` 指定完整棋盘区域，坐标以图像左上角为原点。输出目录应为空或尚未创建。
+
+## 识别棋盘
+
+```powershell
+dotnet run --project src/SudokuPilot -- recognize --mode auto --input artifacts/live/frame.png
+```
+
+识别结果包含数字、空白、候选笔记、未知格、冰块、置信度及区域映射。用 `--output DIRECTORY` 保存区域编号叠加图和未知格图片。用 `--mode classic`、`--mode irregular` 或 `--mode ice-breaker` 显式指定模式。`--corrections FILE` 可提供 `cells` 修正项数组，每项支持 `row`、`column`、`state` 和相应的 `digit`，也可提供完整的 `regions` 矩阵。区域修正经过九区连通性校验，冰遮挡格保留为未知状态。

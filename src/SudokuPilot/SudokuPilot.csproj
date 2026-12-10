@@ -9,5 +9,6 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
     <InternalsVisibleTo Include="SudokuPilot.Tests" />
+    <EmbeddedResource Include="Recognition/digits.json" />
   </ItemGroup>
 </Project>
