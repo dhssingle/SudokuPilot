@@ -1,0 +1,166 @@
+using System.ComponentModel;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace SudokuPilot.Capture;
+
+internal sealed record WindowPosition(nint Handle, Rectangle Client, uint Dpi);
+
+internal sealed class WindowsDesktop
+{
+    private const string GamePackage = "Microsoft.MicrosoftSudoku_8wekyb3d8bbwe";
+    private static readonly nint PerMonitorAwareV2 = new(-4);
+
+    public WindowsDesktop()
+    {
+        if (Native.SetThreadDpiAwarenessContext(PerMonitorAwareV2) == 0)
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not enable physical-pixel coordinates.");
+    }
+
+    public WindowPosition WaitForGame(CancellationToken cancellationToken)
+    {
+        DateTime deadline = DateTime.UtcNow.AddSeconds(8);
+        do
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            nint foreground = Native.GetForegroundWindow();
+            if (foreground != 0 && IsGameWindow(foreground))
+                return ReadPosition(foreground);
+
+            cancellationToken.WaitHandle.WaitOne(100);
+        }
+        while (DateTime.UtcNow < deadline);
+
+        throw new InvalidOperationException("Microsoft Sudoku is not in the foreground. Open a puzzle and switch to it.");
+    }
+
+    public WindowPosition ReadPosition(nint window)
+    {
+        if (Native.GetForegroundWindow() != window || Native.IsIconic(window))
+            throw new InvalidOperationException("The game window lost focus or was minimized.");
+
+        var origin = new Native.Point();
+        if (!Native.GetClientRect(window, out var client) || !Native.ClientToScreen(window, ref origin))
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not read the game client area.");
+
+        uint dpi = Native.GetDpiForWindow(window);
+        if (client.Right <= 0 || client.Bottom <= 0 || dpi == 0)
+            throw new InvalidOperationException("The game client area or DPI is unavailable.");
+
+        return new WindowPosition(window, new Rectangle(origin.X, origin.Y, client.Right, client.Bottom), dpi);
+    }
+
+    public Bitmap Capture(WindowPosition position)
+    {
+        EnsureSamePosition(position);
+        var bitmap = new Bitmap(position.Client.Width, position.Client.Height, PixelFormat.Format24bppRgb);
+        try
+        {
+            using (var graphics = Graphics.FromImage(bitmap))
+                graphics.CopyFromScreen(position.Client.Location, Point.Empty, position.Client.Size);
+
+            EnsureSamePosition(position);
+            return bitmap;
+        }
+        catch
+        {
+            bitmap.Dispose();
+            throw;
+        }
+    }
+
+    private void EnsureSamePosition(WindowPosition expected)
+    {
+        if (ReadPosition(expected.Handle) != expected)
+            throw new InvalidOperationException("The game window changed position, size or DPI.");
+    }
+
+    private static bool IsGameWindow(nint window)
+    {
+        if (IsGameProcess(window)) return true;
+
+        var title = new StringBuilder(256);
+        Native.GetWindowText(window, title, title.Capacity);
+        if (!title.ToString().Contains("Microsoft Sudoku", StringComparison.OrdinalIgnoreCase)) return false;
+
+        // Some versions of the packaged application are hosted by ApplicationFrameHost.
+        bool found = false;
+        Native.EnumChildWindows(window, (child, _) =>
+        {
+            found = IsGameProcess(child);
+            return !found;
+        }, 0);
+        return found;
+    }
+
+    private static bool IsGameProcess(nint window)
+    {
+        Native.GetWindowThreadProcessId(window, out uint processId);
+        if (processId == 0) return false;
+
+        const uint QueryLimitedInformation = 0x1000;
+        nint process = Native.OpenProcess(QueryLimitedInformation, false, processId);
+        if (process == 0) return false;
+
+        try
+        {
+            var family = new StringBuilder(256);
+            uint length = (uint)family.Capacity;
+            return Native.GetPackageFamilyName(process, ref length, family) == 0
+                && family.ToString().Equals(GamePackage, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Native.CloseHandle(process);
+        }
+    }
+
+    private static class Native
+    {
+        [StructLayout(LayoutKind.Sequential)]
+        public struct Point { public int X, Y; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct Rect { public int Left, Top, Right, Bottom; }
+
+        public delegate bool WindowCallback(nint window, nint parameter);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern nint SetThreadDpiAwarenessContext(nint context);
+
+        [DllImport("user32.dll")]
+        public static extern nint GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        public static extern bool IsIconic(nint window);
+
+        [DllImport("user32.dll")]
+        public static extern uint GetDpiForWindow(nint window);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern bool GetClientRect(nint window, out Rect rect);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern bool ClientToScreen(nint window, ref Point point);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        public static extern int GetWindowText(nint window, StringBuilder text, int capacity);
+
+        [DllImport("user32.dll")]
+        public static extern uint GetWindowThreadProcessId(nint window, out uint processId);
+
+        [DllImport("user32.dll")]
+        public static extern bool EnumChildWindows(nint window, WindowCallback callback, nint parameter);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        public static extern nint OpenProcess(uint access, bool inherit, uint processId);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        public static extern int GetPackageFamilyName(nint process, ref uint length, StringBuilder family);
+
+        [DllImport("kernel32.dll")]
+        public static extern bool CloseHandle(nint handle);
+    }
+}
