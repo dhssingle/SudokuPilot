@@ -54,3 +54,18 @@ dotnet run --project src/SudokuPilot -- run --mode ice-breaker
 先进入数字主题棋盘，启动命令后切回游戏并保持在前台。Dry-run 只输出计划，也可以用 `--input IMAGE` 从本地截图生成计划。实际填数会先确认游戏窗口、已选中的空格和游戏数字按钮，然后逐步回读。`F8` 暂停或继续，`Esc` 紧急停止。`--interval-ms` 可调整操作间隔。JSON 结果包含确认填数次数、尝试次数和停止原因，逐步日志写入标准错误。
 
 Ice Breaker 每步根据实测的横纵冲击规则、冰块状态和剩余步数重新规划。用包含挑战状态栏的完整图片做 Ice Breaker Dry-run 时，报告当前可验证的下一步以及该步所在计划的步数。
+
+## 批量游玩
+
+在游戏主菜单启动普通局批次。选择 `classic` 或 `irregular`、难度和局数，每次确认结果页胜利后计一局。难度包括 Easy、Medium、Hard、Expert、Master 和 Grandmaster。
+
+```powershell
+dotnet run --project src/SudokuPilot -- play --mode classic --difficulty medium --count 2
+dotnet run --project src/SudokuPilot -- daily --all-unfinished
+```
+
+`daily` 可从主菜单、每日挑战详情或日历启动。程序检查 Windows 版日历已开放的当月日期，跳过已完成的挑战，通关后返回日历复核对应标记。批次中止后可回到日历重新运行，程序重新读取已完成状态。如果游戏长期挂起后仍显示上月日期，先重启游戏刷新日历。
+
+两个命令都支持 `--dry-run`，只报告当前画面可确认的信息，菜单和棋盘均零输入。自动执行期间保持游戏在前台，按 F8 暂停或继续，按 Esc 或 Ctrl+C 停止。JSON 结果记录完成数量、输入次数和停止原因。每日挑战结果另列出未扫描日期。
+
+真机及 Windows x64 发布版验证结果见 [批量游玩验收记录](docs/testing/2026-12-10-batch-gameplay-acceptance.md)。

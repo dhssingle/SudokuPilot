@@ -20,5 +20,6 @@
 ## 构建与发布检查
 
 - Release 构建 0 警告、0 错误，55 项 xUnit 测试通过。12 月 11 日补充了换月通知、31 天日历、未来日期颜色及选中完成日期的回归。
-- 预览版 PE 目标为 AMD64（`0x8664`）。`play --help`、`daily --help`、`run --help` 均通过。普通局拒绝零局数，每日挑战拒绝缺少范围参数，均为零输入。
-- 发布预览版对真机 Ice Breaker 截图执行单局离线 Dry-run，返回六步策略和零输入。
+- 发布版位于 `artifacts/publish/win-x64/`，PE 目标为 AMD64（`0x8664`）。`SudokuPilot.exe` 和 `SudokuPilot.dll` 的 SHA-256 均与通过真机日历复跑的 Release 构建一致。
+- 发布版 `play` 和 `daily` 的帮助及参数校验通过。普通局拒绝零局数，每日挑战拒绝缺少范围参数，均为零输入。离线 Classic 示例返回唯一解与 51 个建议，`run` 对 Ice Breaker 真机截图返回六步策略与零输入。
+- 发布后桌面锁定时，`daily` 报告游戏失焦并以零输入停止。记录位于 `artifacts/b07-published-daily.json`。批次暂停期间零输入，恢复后重新读取状态。Esc 使用与单局相同的运行控制，单局实测详见 [MVP 验收](2026-12-10-mvp-acceptance.md#安全停止与-dpi)。
