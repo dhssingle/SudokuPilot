@@ -55,7 +55,8 @@ internal static class PlayCommand
             var navigation = new GameNavigator(desktop, position.Handle, text, control, token);
             var target = new GameTarget(mode, difficulty, false);
             string? reason = PlayRounds(count, games, PlayRound, ReturnToMenu);
-            return reason is null ? Finish("complete", null, 0) : Finish("stopped", reason, 1);
+            return reason is null ? Finish("complete", null, 0)
+                : Finish("stopped", reason, games[^1].ExitCode == 130 ? 130 : 1);
 
             SingleGameResult PlayRound()
             {

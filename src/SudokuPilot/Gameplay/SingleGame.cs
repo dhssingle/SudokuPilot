@@ -168,6 +168,10 @@ internal sealed class SingleGame(WindowsDesktop desktop, GameHudReader hudReader
                 return current;
             }
         }
+        catch (OperationCanceledException) when (target is not null && cancellationToken.IsCancellationRequested)
+        {
+            return Finish(GameEnd.None, "Canceled.", 130);
+        }
         catch (Exception exception) when (IsRunError(exception))
         {
             return Finish(GameEnd.None, exception.Message, attempts == 0 ? 2 : 1);

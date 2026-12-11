@@ -36,24 +36,38 @@ internal sealed class GameNavigator(
         }
     }
 
-    public GameScreen Click(Func<GameScreen, Rectangle?> target, Func<GameScreen, bool> expected, string description)
+    public GameScreen Click(Func<GameScreen, Rectangle?> target, Func<GameScreen, bool> expected, string description,
+        bool retryTab = false)
     {
         if (control is null) throw new InvalidOperationException("A read-only session cannot send game input.");
 
+        int attempts = 0;
         while (true)
         {
             control.Check();
             var (position, screen) = Observe();
             if (screen.BlockingPrompt is { } prompt) throw new InvalidOperationException($"The game displayed {prompt}.");
+            if (retryTab && expected(screen)) return screen;
             Rectangle button = target(screen)
                 ?? throw new InvalidOperationException($"Could not confirm the control for {description}.");
-            if (control.Check()) continue;
-            desktop.Click(position, GameScreen.Center(button));
-            return WaitFor(expected, description);
+            Point point = GameScreen.Center(button);
+            desktop.MovePointer(position, point);
+            if (control.Wait(60)) continue;
+            desktop.Click(position, point);
+            if (!retryTab) return WaitFor(expected, description);
+
+            control.Wait(100);
+            desktop.MovePointer(position, new Point(screen.Image.Width * 9 / 10, screen.Image.Height / 8));
+            if (++attempts == 3) return WaitFor(expected, description);
+            if (WaitUntil(expected, TimeSpan.FromSeconds(3)) is { } changed) return changed;
         }
     }
 
     public GameScreen WaitFor(Func<GameScreen, bool> expected, string description)
+        => WaitUntil(expected, TimeSpan.FromSeconds(25))
+            ?? throw new InvalidOperationException($"Could not confirm the game screen after {description}.");
+
+    private GameScreen? WaitUntil(Func<GameScreen, bool> expected, TimeSpan limit)
     {
         var waiting = Stopwatch.StartNew();
         do
@@ -65,9 +79,8 @@ internal sealed class GameNavigator(
             if (control?.Wait(200) == true) waiting.Restart();
             if (control is null) token.WaitHandle.WaitOne(200);
         }
-        while (waiting.Elapsed < TimeSpan.FromSeconds(25));
-
-        throw new InvalidOperationException($"Could not confirm the game screen after {description}.");
+        while (waiting.Elapsed < limit);
+        return null;
     }
 
     private (WindowPosition Position, GameScreen Screen) Observe()

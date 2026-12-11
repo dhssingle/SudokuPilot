@@ -19,6 +19,18 @@ internal static class ChallengeCalendar
     public static Rectangle? CalendarTab(GameScreen screen) => screen.HasGameHeader() && screen.BlockingPrompt is null
         ? screen.Locate("Calendar", screen.Area(0.06, 0.08, 0.86, 0.25)) : null;
 
+    public static Rectangle? MonthNotice(GameScreen screen, bool welcome)
+    {
+        Rectangle titleArea = screen.Area(0.2, 0.2, 0.8, 0.59);
+        Rectangle? title = DateTimeFormatInfo.InvariantInfo.MonthNames.Take(12)
+            .Select(month => screen.Locate(welcome ? $"Happy {month}" : $"{month} is over", titleArea))
+            .FirstOrDefault(box => box is not null);
+        Rectangle? dismiss = screen.Locate("Tap anywhere to continue", screen.Area(0.2, 0.44, 0.8, 0.89));
+        return title is { } heading && dismiss is { } prompt && heading.Bottom < prompt.Top
+            && Math.Abs(GameScreen.Center(heading).X - GameScreen.Center(prompt).X) <= heading.Width / 3
+            ? prompt : null;
+    }
+
     public static CalendarDay[]? ReadDays(GameScreen screen, DateOnly today)
     {
         if (!screen.HasGameHeader() || screen.BlockingPrompt is not null) return null;
@@ -62,7 +74,7 @@ internal static class ChallengeCalendar
             {
                 int x = centers[weekday].X;
                 int number = week * 7 + weekday - offset + 1;
-                ChallengeAvailability state = ReadTile(screen.Image[x, y]);
+                ChallengeAvailability state = ReadDayTile(screen.Image, x, spacing, top, bottom);
                 if (number < 1 || number > days)
                 {
                     if (state != ChallengeAvailability.Unavailable) return null;
@@ -162,7 +174,38 @@ internal static class ChallengeCalendar
         if (color.Red is >= 95 and <= 220 && Math.Abs(color.Red - color.Green) <= 36
             && color.Green > color.Blue + 14 && color.Blue < 149)
             return ChallengeAvailability.Unavailable;
+        // A future date is peach, distinct from the amber spacing and the gray padding.
+        if (color.Red >= 195 && color.Green is >= 145 and <= 201 && color.Blue is >= 61 and <= 130
+            && color.Red - color.Green is >= 55 and <= 105 && color.Green - color.Blue is >= 45 and <= 96)
+            return ChallengeAvailability.Unavailable;
         return ChallengeAvailability.Unknown;
+    }
+
+    private static ChallengeAvailability ReadDayTile(PixelImage image, int x, int spacing, int top, int bottom)
+    {
+        Rgb center = image[x, (top + bottom) / 2];
+        ChallengeAvailability state = ReadTile(center);
+        if (state != ChallengeAvailability.Unknown || center.Red < 225 || center.Green < 225 || center.Blue < 225)
+            return state;
+
+        // A selected completed date has a white center with a green frame.
+        int edge = Math.Max(2, (bottom - top) / 10);
+        int inset = spacing / 7;
+        if (x < inset || x + inset >= image.Width) return ChallengeAvailability.Unknown;
+        return GreenEdge(top, top + edge) && GreenEdge(bottom - edge, bottom)
+            ? ChallengeAvailability.Completed : ChallengeAvailability.Unknown;
+
+        bool GreenEdge(int start, int end)
+        {
+            for (int y = start; y < end; y++)
+            {
+                if (ReadTile(image[x - inset, y]) == ChallengeAvailability.Completed
+                    && ReadTile(image[x, y]) == ChallengeAvailability.Completed
+                    && ReadTile(image[x + inset, y]) == ChallengeAvailability.Completed)
+                    return true;
+            }
+            return false;
+        }
     }
 
     private static bool HasMedal(PixelImage image, Point footerCenter, int headerY, int step)
