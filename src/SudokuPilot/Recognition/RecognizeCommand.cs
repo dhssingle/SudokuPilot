@@ -12,7 +12,7 @@ namespace SudokuPilot.Recognition;
 internal static class RecognizeCommand
 {
     private const string Usage = "Usage: SudokuPilot recognize [--mode auto|classic|irregular|ice-breaker] "
-        + "[--input IMAGE] [--board X,Y,WIDTH,HEIGHT] [--corrections FILE] [--output DIRECTORY]";
+        + "[--input IMAGE] [--board X,Y,WIDTH,HEIGHT] [--corrections FILE] [--output DIRECTORY]" + GameTimeouts.Usage;
 
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -30,13 +30,14 @@ internal static class RecognizeCommand
 
         try
         {
-            var options = new CliOptions(args, ["--mode", "--input", "--board", "--corrections", "--output"], []);
+            var options = new CliOptions(args, ["--mode", "--input", "--board", "--corrections", "--output", GameTimeouts.Option], []);
+            GameTimeouts timeouts = GameTimeouts.Parse(options);
             var mode = BoardReader.ParseMode(options.Value("--mode"));
             var manualBoard = CaptureCommand.ParseBounds(options.Value("--board"));
             string? input = options.Value("--input");
             string? folder = options.Value("--output");
             Corrections corrections = ReadCorrections(options.Value("--corrections"));
-            using Bitmap image = input is null ? CaptureLive(cancellationToken) : new Bitmap(input);
+            using Bitmap image = input is null ? CaptureLive(timeouts.Foreground, cancellationToken) : new Bitmap(input);
             var timer = Stopwatch.StartNew();
             var pixels = new PixelImage(image);
             BoardGeometry? geometry = manualBoard is null ? BoardLocator.Locate(pixels, cancellationToken)
@@ -115,10 +116,10 @@ internal static class RecognizeCommand
         }
     }
 
-    private static Bitmap CaptureLive(CancellationToken cancellationToken)
+    private static Bitmap CaptureLive(TimeSpan timeout, CancellationToken cancellationToken)
     {
         var desktop = new WindowsDesktop();
-        return desktop.Capture(desktop.WaitForGame(cancellationToken));
+        return desktop.Capture(desktop.WaitForGame(timeout, cancellationToken));
     }
 
     private static Corrections ReadCorrections(string? path)

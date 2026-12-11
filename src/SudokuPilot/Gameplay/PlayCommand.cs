@@ -9,7 +9,8 @@ namespace SudokuPilot.Gameplay;
 
 internal static class PlayCommand
 {
-    private const string Usage = "Usage: SudokuPilot play --mode classic|irregular --difficulty DIFFICULTY --count N [--dry-run]";
+    private const string Usage = "Usage: SudokuPilot play --mode classic|irregular --difficulty DIFFICULTY --count N [--dry-run]"
+        + GameTimeouts.Usage;
 
     public static int Run(string[] args, TextWriter output, TextWriter messages, CancellationToken token, ILogger? logger)
     {
@@ -27,7 +28,8 @@ internal static class PlayCommand
         List<SingleGameResult> games = [];
         try
         {
-            var options = new CliOptions(args, ["--mode", "--difficulty", "--count"], ["--dry-run"]);
+            var options = new CliOptions(args, ["--mode", "--difficulty", "--count", GameTimeouts.Option], ["--dry-run"]);
+            GameTimeouts timeouts = GameTimeouts.Parse(options);
             mode = BoardReader.ParseMode(options.Value("--mode"));
             if (mode is not (GameMode.Classic or GameMode.Irregular))
                 throw new ArgumentException("--mode must be classic or irregular.");
@@ -38,12 +40,12 @@ internal static class PlayCommand
                 throw new ArgumentException("--count must be a positive integer.");
 
             var desktop = new WindowsDesktop();
-            WindowPosition position = desktop.WaitForGame(token);
+            WindowPosition position = desktop.WaitForGame(timeouts.Foreground, token);
             var text = new GameTextReader();
             string label = mode.ToString();
             if (options.Has("--dry-run"))
             {
-                var reader = new GameNavigator(desktop, position.Handle, text, null, token);
+                var reader = new GameNavigator(desktop, position.Handle, text, null, timeouts, token);
                 GameScreen screen = reader.Read();
                 bool menu = screen.MainMenuTarget(label) is not null;
                 return Finish("dryRun", menu ? null : "Open the Microsoft Sudoku main menu before starting.",
@@ -52,7 +54,7 @@ internal static class PlayCommand
 
             messages.WriteLine("F8 pauses or resumes the batch, Esc stops.");
             using var control = new RunControl(messages, token);
-            var navigation = new GameNavigator(desktop, position.Handle, text, control, token);
+            var navigation = new GameNavigator(desktop, position.Handle, text, control, timeouts, token);
             var target = new GameTarget(mode, difficulty, false);
             string? reason = PlayRounds(count, games, PlayRound, ReturnToMenu);
             return reason is null ? Finish("complete", null, 0)

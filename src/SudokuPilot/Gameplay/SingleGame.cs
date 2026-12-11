@@ -18,7 +18,8 @@ internal sealed record GameTarget(GameMode Mode, string Difficulty, bool IsChall
         && IsChallenge == (hud.Challenge is not null || hud.Ice is not null);
 }
 
-internal sealed class SingleGame(WindowsDesktop desktop, GameHudReader hudReader, Rectangle? manualBounds, CancellationToken cancellationToken)
+internal sealed class SingleGame(WindowsDesktop desktop, GameHudReader hudReader, Rectangle? manualBounds,
+    GameTimeouts timeouts, CancellationToken cancellationToken)
 {
     public SingleGameResult Play(LiveGameFrame frame, GameMode expected, RunControl control, int interval, ILogger? logger,
         GameTarget? target = null)
@@ -48,8 +49,10 @@ internal sealed class SingleGame(WindowsDesktop desktop, GameHudReader hudReader
                         if (frame.End == GameEnd.Complete) return Finish(GameEnd.Complete, null, 0);
                         if (frame.End is GameEnd.Failed or GameEnd.Interrupted)
                             return Finish(frame.End, EndReason(frame.End), attempts == 0 ? 2 : 1);
+                        return Finish(GameEnd.None,
+                            $"The game did not confirm completion within {timeouts.Result.TotalSeconds:0}s.", 1);
                     }
-                    else if (board.Cells.Any(cell => cell.Reading.State == DigitState.Notes) && idleReads++ < 2)
+                    if (board.Cells.Any(cell => cell.Reading.State == DigitState.Notes) && idleReads++ < 2)
                     {
                         // A transient cell overlay can resemble a small candidate mark after an entry.
                         control.Wait(350);
@@ -134,7 +137,7 @@ internal sealed class SingleGame(WindowsDesktop desktop, GameHudReader hudReader
                 var waiting = Stopwatch.StartNew();
                 if (control.Wait(Math.Max(interval, mode == GameMode.IceBreaker ? 700 : 280))) waiting.Restart();
                 int stableReads = 0;
-                while (waiting.Elapsed < TimeSpan.FromSeconds(6))
+                while (waiting.Elapsed < timeouts.Readback)
                 {
                     var candidate = Observe(desktop.ReadPosition(handle), mode);
                     if (candidate.End != GameEnd.None) return candidate;
@@ -153,14 +156,15 @@ internal sealed class SingleGame(WindowsDesktop desktop, GameHudReader hudReader
                     }
                     if (control.Wait(160)) waiting.Restart();
                 }
-                throw new InvalidOperationException($"Game readback could not confirm R{action.Row}C{action.Column} = {action.Digit} or a win.");
+                throw new InvalidOperationException(
+                    $"Game readback could not confirm R{action.Row}C{action.Column} = {action.Digit} or a win within {timeouts.Readback.TotalSeconds:0}s.");
             }
 
             LiveGameFrame WaitForEnd(nint handle)
             {
                 var waiting = Stopwatch.StartNew();
                 LiveGameFrame current = Observe(desktop.ReadPosition(handle), mode);
-                while (current.End == GameEnd.None && waiting.Elapsed < TimeSpan.FromSeconds(5))
+                while (current.End == GameEnd.None && waiting.Elapsed < timeouts.Result)
                 {
                     if (control.Wait(180)) waiting.Restart();
                     current = Observe(desktop.ReadPosition(handle), mode);

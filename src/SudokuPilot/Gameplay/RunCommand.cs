@@ -12,14 +12,14 @@ namespace SudokuPilot.Gameplay;
 internal static class RunCommand
 {
     private const string Usage = "Usage: SudokuPilot run [--mode auto|classic|irregular|ice-breaker] [--dry-run] "
-        + "[--input IMAGE] [--board X,Y,WIDTH,HEIGHT] [--interval-ms N]";
+        + "[--input IMAGE] [--board X,Y,WIDTH,HEIGHT] [--interval-ms N]" + GameTimeouts.Usage;
 
     public static int Run(string[] args, TextWriter output, TextWriter messages, CancellationToken cancellationToken, ILogger? logger)
     {
         if (args is ["--help" or "-h"])
         {
             output.WriteLine(Usage);
-            output.WriteLine("Open a game board and switch to it within eight seconds. F8 pauses or resumes, Esc stops.");
+            output.WriteLine($"Open a game board and switch to it within {GameTimeouts.Default.Foreground.TotalSeconds:0} seconds by default. F8 pauses or resumes, Esc stops.");
             return 0;
         }
 
@@ -29,7 +29,8 @@ internal static class RunCommand
         var timer = Stopwatch.StartNew();
         try
         {
-            var options = new CliOptions(args, ["--mode", "--input", "--board", "--interval-ms"], ["--dry-run"]);
+            var options = new CliOptions(args, ["--mode", "--input", "--board", "--interval-ms", GameTimeouts.Option], ["--dry-run"]);
+            GameTimeouts timeouts = GameTimeouts.Parse(options);
             mode = BoardReader.ParseMode(options.Value("--mode"));
             bool dryRun = options.Has("--dry-run");
             string? input = options.Value("--input");
@@ -51,15 +52,19 @@ internal static class RunCommand
 
             if (!dryRun) messages.WriteLine("Waiting for Microsoft Sudoku. F8 pauses or resumes, Esc stops.");
             var desktop = new WindowsDesktop();
-            WindowPosition position = desktop.WaitForGame(cancellationToken);
-            var game = new SingleGame(desktop, new GameHudReader(new GameTextReader()), manualBounds, cancellationToken);
+            WindowPosition position = desktop.WaitForGame(timeouts.Foreground, cancellationToken);
+            var game = new SingleGame(desktop, new GameHudReader(new GameTextReader()), manualBounds, timeouts, cancellationToken);
+            var waiting = Stopwatch.StartNew();
             LiveGameFrame frame = game.Observe(position, mode);
-            for (int retry = 0; retry < 2 && frame.Board is null && frame.End == GameEnd.None; retry++)
+            while (frame.Board is null && frame.End == GameEnd.None && waiting.Elapsed < timeouts.BoardReady)
             {
                 cancellationToken.WaitHandle.WaitOne(150);
+                cancellationToken.ThrowIfCancellationRequested();
                 frame = game.Observe(desktop.ReadPosition(position.Handle), mode);
             }
             if (frame.End == GameEnd.Complete) return Finish("complete", null, 0);
+            if (frame.Board is null && frame.End == GameEnd.None)
+                throw new InvalidOperationException($"Could not confirm an active game board within {timeouts.BoardReady.TotalSeconds:0}s.");
 
             ObservedBoard board = SingleGame.RequireActive(frame, mode);
             mode = board.Mode;

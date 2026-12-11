@@ -9,7 +9,7 @@ namespace SudokuPilot.Gameplay;
 
 internal static class DailyCommand
 {
-    private const string Usage = "Usage: SudokuPilot daily --all-unfinished [--dry-run]";
+    private const string Usage = "Usage: SudokuPilot daily --all-unfinished [--dry-run]" + GameTimeouts.Usage;
     private static readonly GameMode[] Modes = [GameMode.Classic, GameMode.Irregular, GameMode.IceBreaker];
 
     private sealed record Result(DateOnly Date, GameMode Mode, string? Difficulty, string Status,
@@ -33,15 +33,16 @@ internal static class DailyCommand
         CalendarDay[]? overview = null;
         try
         {
-            var options = new CliOptions(args, [], ["--all-unfinished", "--dry-run"]);
+            var options = new CliOptions(args, [GameTimeouts.Option], ["--all-unfinished", "--dry-run"]);
+            GameTimeouts timeouts = GameTimeouts.Parse(options);
             if (!options.Has("--all-unfinished")) throw new ArgumentException("--all-unfinished is required.");
 
             var desktop = new WindowsDesktop();
-            WindowPosition position = desktop.WaitForGame(token);
+            WindowPosition position = desktop.WaitForGame(timeouts.Foreground, token);
             var text = new GameTextReader();
             if (options.Has("--dry-run"))
             {
-                var reader = new GameNavigator(desktop, position.Handle, text, null, token);
+                var reader = new GameNavigator(desktop, position.Handle, text, null, timeouts, token);
                 GameScreen screen = reader.Read();
                 overview = ChallengeCalendar.ReadDays(screen, today);
                 bool entry = overview is not null || ChallengeCalendar.CalendarTab(screen) is not null
@@ -60,7 +61,7 @@ internal static class DailyCommand
 
             messages.WriteLine("F8 pauses or resumes the batch, Esc stops.");
             using var control = new RunControl(messages, token);
-            var navigation = new GameNavigator(desktop, position.Handle, text, control, token);
+            var navigation = new GameNavigator(desktop, position.Handle, text, control, timeouts, token);
             GameScreen screenAtStart = navigation.Read();
             if (screenAtStart.MainMenuTarget("Daily Challenges") is not null)
                 screenAtStart = navigation.Click(s => s.MainMenuTarget("Daily Challenges"),

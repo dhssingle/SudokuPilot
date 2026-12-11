@@ -7,7 +7,7 @@ using SudokuPilot.Recognition;
 namespace SudokuPilot.Gameplay;
 
 internal sealed class GameNavigator(
-    WindowsDesktop desktop, nint handle, GameTextReader text, RunControl? control, CancellationToken token)
+    WindowsDesktop desktop, nint handle, GameTextReader text, RunControl? control, GameTimeouts timeouts, CancellationToken token)
 {
     public GameScreen Read() => Observe().Screen;
 
@@ -18,7 +18,7 @@ internal sealed class GameNavigator(
         // The title becomes visible before the new board accepts clicks.
         control.Wait(850);
         WaitFor(screen => screen.HasBoardTitle(game.Mode, game.Difficulty, game.IsChallenge), "opening the requested board");
-        var player = new SingleGame(desktop, new GameHudReader(text), null, token);
+        var player = new SingleGame(desktop, new GameHudReader(text), null, timeouts, token);
         var waiting = Stopwatch.StartNew();
         while (true)
         {
@@ -29,7 +29,7 @@ internal sealed class GameNavigator(
                 SingleGame.RequireActive(frame, game.Mode, game);
                 return player.Play(frame, game.Mode, control, 300, logger, game);
             }
-            catch (InvalidOperationException) when (frame.End == GameEnd.None && waiting.Elapsed < TimeSpan.FromSeconds(3))
+            catch (InvalidOperationException) when (frame.End == GameEnd.None && waiting.Elapsed < timeouts.BoardReady)
             {
                 if (control.Wait(250)) waiting.Restart();
             }
@@ -64,8 +64,8 @@ internal sealed class GameNavigator(
     }
 
     public GameScreen WaitFor(Func<GameScreen, bool> expected, string description)
-        => WaitUntil(expected, TimeSpan.FromSeconds(25))
-            ?? throw new InvalidOperationException($"Could not confirm the game screen after {description}.");
+        => WaitUntil(expected, timeouts.Navigation)
+            ?? throw new InvalidOperationException($"Could not confirm the game screen within {timeouts.Navigation.TotalSeconds:0}s after {description}.");
 
     private GameScreen? WaitUntil(Func<GameScreen, bool> expected, TimeSpan limit)
     {

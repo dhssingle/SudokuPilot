@@ -10,7 +10,8 @@ namespace SudokuPilot.Capture;
 
 internal static class CaptureCommand
 {
-    private const string Usage = "Usage: SudokuPilot capture [--input IMAGE] [--board X,Y,WIDTH,HEIGHT] [--output DIRECTORY]";
+    private const string Usage = "Usage: SudokuPilot capture [--input IMAGE] [--board X,Y,WIDTH,HEIGHT] [--output DIRECTORY]"
+        + GameTimeouts.Usage;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
     public static int Run(string[] args, TextWriter output, TextWriter error, CancellationToken cancellationToken)
@@ -18,13 +19,14 @@ internal static class CaptureCommand
         if (args is ["--help" or "-h"])
         {
             output.WriteLine(Usage);
-            output.WriteLine("For live capture, switch to Microsoft Sudoku within eight seconds.");
+            output.WriteLine($"For live capture, switch to Microsoft Sudoku within {GameTimeouts.Default.Foreground.TotalSeconds:0} seconds by default.");
             return 0;
         }
 
         try
         {
-            var options = new CliOptions(args, ["--input", "--board", "--output"], []);
+            var options = new CliOptions(args, ["--input", "--board", "--output", GameTimeouts.Option], []);
+            GameTimeouts timeouts = GameTimeouts.Parse(options);
             string? input = options.Value("--input");
             Rectangle? manualBounds = ParseBounds(options.Value("--board"));
             string folder = Path.GetFullPath(options.Value("--output") ??
@@ -37,7 +39,7 @@ internal static class CaptureCommand
             if (input is null)
             {
                 desktop = new WindowsDesktop();
-                position = desktop.WaitForGame(cancellationToken);
+                position = desktop.WaitForGame(timeouts.Foreground, cancellationToken);
             }
 
             var timer = Stopwatch.StartNew();

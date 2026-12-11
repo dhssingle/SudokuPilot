@@ -30,7 +30,7 @@ dotnet run --project src/SudokuPilot -- capture --output artifacts/live
 dotnet run --project src/SudokuPilot -- capture --input artifacts/live/frame.png --output artifacts/offline
 ```
 
-真机截图时先进入棋盘，再运行命令并切回游戏前台。命令等待最多八秒。结果包含原始帧、棋盘裁图、单元格图片、网格叠加图和坐标报告。自动定位失败时，可检查 `frame.png` 后使用 `--board X,Y,WIDTH,HEIGHT` 指定完整棋盘区域，坐标以图像左上角为原点。输出目录应为空或尚未创建。
+真机截图时先进入棋盘，再运行命令并切回游戏前台。默认等待 20 秒。结果包含原始帧、棋盘裁图、单元格图片、网格叠加图和坐标报告。自动定位失败时，可检查 `frame.png` 后使用 `--board X,Y,WIDTH,HEIGHT` 指定完整棋盘区域，坐标以图像左上角为原点。输出目录应为空或尚未创建。
 
 ## 识别棋盘
 
@@ -69,3 +69,13 @@ dotnet run --project src/SudokuPilot -- daily --all-unfinished
 两个命令都支持 `--dry-run`，只报告当前画面可确认的信息，菜单和棋盘均零输入。自动执行期间保持游戏在前台，按 F8 暂停或继续，按 Esc 或 Ctrl+C 停止。JSON 结果记录完成数量、输入次数和停止原因。每日挑战结果另列出未扫描日期。
 
 真机及 Windows x64 发布版验证结果见 [批量游玩验收记录](docs/testing/2026-12-10-batch-gameplay-acceptance.md)。
+
+## 等待超时
+
+启动后等待游戏切到前台默认 20 秒。等待棋盘就绪默认 10 秒，确认菜单或日历页面切换默认 45 秒，单次填数回读默认 12 秒，胜利结果确认默认 15 秒。
+
+`capture`、`recognize`、`run`、`play` 和 `daily` 支持 `--timeout-seconds N`。指定 1 到 300 的整数后，本次命令涉及的各项等待分别使用该时限。`run` 的 `--interval-ms` 用于调整操作间隔。
+
+```powershell
+.\artifacts\publish\win-x64\SudokuPilot.exe daily --all-unfinished --timeout-seconds 60
+```

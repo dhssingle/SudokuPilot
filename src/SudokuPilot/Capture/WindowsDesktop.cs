@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
@@ -19,9 +20,9 @@ internal sealed class WindowsDesktop
             throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not enable physical-pixel coordinates.");
     }
 
-    public WindowPosition WaitForGame(CancellationToken cancellationToken)
+    public WindowPosition WaitForGame(TimeSpan timeout, CancellationToken cancellationToken)
     {
-        DateTime deadline = DateTime.UtcNow.AddSeconds(8);
+        var waiting = Stopwatch.StartNew();
         do
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -31,9 +32,11 @@ internal sealed class WindowsDesktop
 
             cancellationToken.WaitHandle.WaitOne(100);
         }
-        while (DateTime.UtcNow < deadline);
+        while (waiting.Elapsed < timeout);
 
-        throw new InvalidOperationException("Microsoft Sudoku is not in the foreground. Open a puzzle and switch to it.");
+        cancellationToken.ThrowIfCancellationRequested();
+        throw new InvalidOperationException(
+            $"Microsoft Sudoku did not reach the foreground within {timeout.TotalSeconds:0}s. Open the game and switch to it.");
     }
 
     public WindowPosition ReadPosition(nint window)
