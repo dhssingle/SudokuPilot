@@ -23,3 +23,13 @@
 - 发布版位于 `artifacts/publish/win-x64/`，PE 目标为 AMD64（`0x8664`）。`SudokuPilot.exe` 和 `SudokuPilot.dll` 的 SHA-256 均与通过真机日历复跑的 Release 构建一致。
 - 发布版 `play` 和 `daily` 的帮助及参数校验通过。普通局拒绝零局数，每日挑战拒绝缺少范围参数，均为零输入。离线 Classic 示例返回唯一解与 51 个建议，`run` 对 Ice Breaker 真机截图返回六步策略与零输入。
 - 发布后桌面锁定时，`daily` 报告游戏失焦并以零输入停止。记录位于 `artifacts/b07-published-daily.json`。批次暂停期间零输入，恢复后重新读取状态。Esc 使用与单局相同的运行控制，单局实测详见 [MVP 验收](2026-12-10-mvp-acceptance.md#安全停止与-dpi)。
+
+## 12 月 12 日 Irregular Grandmaster 回归
+
+真机使用 Microsoft Sudoku 2.13.10222.0、英文数字主题、2560×1389 客户区和 120 DPI。修复前，普通局最后一格 R1C3 的蓝色区域阴影被识别为候选笔记。使用[该格裁图](../../samples/recognition/irregular-grandmaster-blank.png)复现误判，修复后同时验证同一背景中叠加的候选数字和既有蓝色填数样本。Release 构建无警告和错误，65 项 xUnit 测试通过。修复版在原棋盘只填入 `R1C3 = 1`，随后确认胜利。
+
+```powershell
+.\artifacts\publish\win-x64\SudokuPilot.exe play --mode irregular --difficulty grandmaster --count 10
+```
+
+首个验证批次完成 5 局，第 6 局因无法确认点击位置仍无遮挡而安全停止。该局单独补完后从主菜单重跑。最终批次使用默认超时，连续确认 10 局胜利，耗时 17 分 15 秒，540 次输入均通过回读。末局结果页显示 `Mistakes 0` 和 `Hints Used 0`。结果、输入日志和末局画面保存在 `artifacts/irregular-shadow-fix-grandmaster-10-20261212-173010/`。

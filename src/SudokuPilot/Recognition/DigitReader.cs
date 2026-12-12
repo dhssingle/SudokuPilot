@@ -59,6 +59,8 @@ internal static class DigitReader
         Rectangle bounds = Rectangle.FromLTRB(
             component.Min(index => index % area.Width), component.Min(index => index / area.Width),
             component.Max(index => index % area.Width) + 1, component.Max(index => index / area.Width) + 1);
+        if (coloredBorders && count == component.Count && IsRegionShadow(image, area, bounds, component))
+            return new(DigitState.Blank, Confidence: 1);
         if (bounds.Height < cell.Height * 0.38)
             return count < size * 0.10 ? new(DigitState.Notes, Confidence: 0.8) : new(DigitState.Unknown);
 
@@ -95,6 +97,18 @@ internal static class DigitReader
 
         DigitState state = blue > component.Count / 2 ? DigitState.Entered : DigitState.Given;
         return new(state, matches[0].Digit, matches[0].Score);
+    }
+
+    private static bool IsRegionShadow(PixelImage image, Rectangle area, Rectangle bounds, List<int> component)
+    {
+        // The region glow can extend into the inset as a pale blue strip along an edge.
+        bool horizontal = (bounds.Top == 0 || bounds.Bottom == area.Height)
+            && bounds.Height * 8 <= area.Height && bounds.Width * 4 >= area.Width * 3;
+        bool vertical = (bounds.Left == 0 || bounds.Right == area.Width)
+            && bounds.Width * 8 <= area.Width && bounds.Height * 4 >= area.Height * 3;
+        // The mask only admits blue pixels above this lightness in Irregular mode.
+        return (horizontal || vertical) && component.All(index =>
+            image[area.Left + index % area.Width, area.Top + index / area.Width].Lightness > 150);
     }
 
     private static bool IsBlueInk(Rgb pixel) => pixel.Red < 145 && pixel.Blue > pixel.Red + 40

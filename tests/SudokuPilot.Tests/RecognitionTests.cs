@@ -89,4 +89,31 @@ public sealed class RecognitionTests
         Assert.Equal(DigitState.Entered, reading.State);
         Assert.Equal(4, reading.Digit);
     }
+
+    [Fact]
+    public void ReadsBlankCellBesideAnIrregularRegionShadow()
+    {
+        using var image = new Bitmap(Path.Combine(AppContext.BaseDirectory, "fixtures", "irregular-grandmaster-blank.png"));
+
+        DigitReading reading = DigitReader.Read(new PixelImage(image), new Rectangle(Point.Empty, image.Size), coloredBorders: true);
+
+        Assert.Equal(DigitState.Blank, reading.State);
+        Assert.Null(reading.Digit);
+    }
+
+    [Fact]
+    public void PreservesCandidateNotesBesideAnIrregularRegionShadow()
+    {
+        using var image = new Bitmap(Path.Combine(AppContext.BaseDirectory, "fixtures", "irregular-grandmaster-blank.png"));
+        using (var graphics = Graphics.FromImage(image))
+        using (var font = new Font("Segoe UI", 16, GraphicsUnit.Pixel))
+        {
+            graphics.DrawString("3", font, Brushes.Black, 25, 23);
+        }
+
+        DigitReading reading = DigitReader.Read(new PixelImage(image), new Rectangle(Point.Empty, image.Size), coloredBorders: true);
+
+        Assert.Equal(DigitState.Notes, reading.State);
+        Assert.Null(reading.Digit);
+    }
 }
