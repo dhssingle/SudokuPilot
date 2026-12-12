@@ -1,6 +1,6 @@
 # SudokuPilot
 
-SudokuPilot 是面向 Windows x64 的 Microsoft Sudoku CLI。进入棋盘后，可捕获画面、识别盘面、求解并逐格填数。Classic、Irregular 和 Ice Breaker 的验证结果见 [MVP 验收记录](docs/testing/2026-12-10-mvp-acceptance.md)。
+SudokuPilot 是面向 Windows x64 的 Microsoft Sudoku CLI。它可以识别并自动求解已打开的棋盘，也可以连续游玩 Classic、Irregular 普通局，或批量完成 Classic、Irregular 和 Ice Breaker 每日挑战。单局验证见 [MVP 验收记录](docs/testing/2026-12-10-mvp-acceptance.md)。
 
 ## 构建与运行
 
@@ -57,18 +57,29 @@ Ice Breaker 每步根据实测的横纵冲击规则、冰块状态和剩余步�
 
 ## 批量游玩
 
-在游戏主菜单启动普通局批次。选择 `classic` 或 `irregular`、难度和局数，每次确认结果页胜利后计一局。难度包括 Easy、Medium、Hard、Expert、Master 和 Grandmaster。
+普通局从游戏主菜单启动。用 `play` 指定 `classic` 或 `irregular`、难度和局数，每次确认结果页胜利后计一局。难度包括 Easy、Medium、Hard、Expert、Master 和 Grandmaster。
 
 ```powershell
-dotnet run --project src/SudokuPilot -- play --mode classic --difficulty medium --count 2
+dotnet run --project src/SudokuPilot -- play --mode classic --difficulty grandmaster --count 10
+dotnet run --project src/SudokuPilot -- play --mode irregular --difficulty grandmaster --count 10
 dotnet run --project src/SudokuPilot -- daily --all-unfinished
 ```
 
-`daily` 可从主菜单、每日挑战详情或日历启动。程序检查 Windows 版日历已开放的当月日期，跳过已完成的挑战，通关后返回日历复核对应标记。批次中止后可回到日历重新运行，程序重新读取已完成状态。如果游戏长期挂起后仍显示上月日期，先重启游戏刷新日历。
+`daily` 可从主菜单、每日挑战详情或日历启动。程序检查 Windows 版日历已开放的当月日期，游玩尚未完成的三种挑战，通关后返回日历复核对应标记。批次中止后可回到日历重新运行，程序重新读取已完成状态。如果游戏长期挂起后仍显示上月日期，先重启游戏刷新日历。
 
-两个命令都支持 `--dry-run`，只报告当前画面可确认的信息，菜单和棋盘均零输入。自动执行期间保持游戏在前台，按 F8 暂停或继续，按 Esc 或 Ctrl+C 停止。JSON 结果记录完成数量、输入次数和停止原因。每日挑战结果另列出未扫描日期。
+两个命令都支持 `--dry-run`，只报告当前画面可确认的信息，菜单和棋盘均零输入。启动命令后切回游戏并保持在前台，按 F8 暂停或继续，按 Esc 或 Ctrl+C 停止。JSON 结果记录完成数量、输入次数和停止原因。每日挑战结果另列出未扫描日期。
 
-真机及 Windows x64 发布版验证结果见 [批量游玩验收记录](docs/testing/2026-12-10-batch-gameplay-acceptance.md)。
+### 真机验收
+
+2026 年 12 月 12 日在 Microsoft Sudoku 2.13.10222.0 上使用 Windows x64 发布版及默认超时验证。
+
+| 场景 | 结果 |
+| --- | --- |
+| Classic Grandmaster 普通局 | 连续胜利 10/10 局，537 次填数均通过回读。 |
+| Irregular Grandmaster 普通局 | 连续胜利 10/10 局，540 次填数均通过回读。 |
+| 当日全部未完成的每日挑战 | Classic Easy、Irregular Easy 和 Ice Breaker Hard 均通关，3/3 项在日历复核，未扫描日期为 0。 |
+
+Irregular 空白格的区域阴影识别修复和真机复测见 [批量游玩验收记录](docs/testing/2026-12-10-batch-gameplay-acceptance.md)。
 
 ## 等待超时
 
