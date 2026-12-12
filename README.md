@@ -4,7 +4,7 @@ SudokuPilot 是面向 Windows x64 的 Microsoft Sudoku CLI。它可以识别并�
 
 ## 构建与运行
 
-从源码构建需要 Windows x64 和 .NET 10 SDK。发布版需要 .NET 10 Desktop Runtime x64。真机操作使用 Microsoft Sudoku 的英文界面和数字主题，游戏状态读取需要 Windows 安装英语（美国）OCR。
+从源码构建需要 Windows x64 和 .NET 10 SDK。下方命令生成依赖框架的发布版，运行时需要 .NET 10 Desktop Runtime x64。真机操作使用 Microsoft Sudoku 的英文界面和数字主题，游戏状态读取需要 Windows 安装英语（美国）OCR。
 
 ```powershell
 dotnet build SudokuPilot.slnx -c Release
@@ -14,6 +14,17 @@ dotnet publish src/SudokuPilot/SudokuPilot.csproj -c Release --self-contained fa
 ```
 
 下面的示例均从仓库根目录执行。使用发布版时，将 `dotnet run --project src/SudokuPilot --` 替换为 `.\artifacts\publish\win-x64\SudokuPilot.exe`。
+
+### Windows x64 Native AOT
+
+Native AOT 发布需要已更新的 .NET 10 SDK、Visual Studio 的 C++ 桌面开发工具及 Windows SDK。验证使用 SDK 10.0.405 和 ILCompiler 10.0.16。[Native AOT 部署要求](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/?tabs=windows)
+
+```powershell
+dotnet publish src/SudokuPilot/SudokuPilot.csproj -c Release -r win-x64 -p:PublishAot=true -o artifacts/publish/win-x64-aot
+.\artifacts\publish\win-x64-aot\SudokuPilot.exe --help
+```
+
+在 Windows x64 上可直接运行 AOT 版的 `SudokuPilot.exe`，无需安装 .NET 运行时。两种发布版使用相同的命令参数。验证环境和各场景的结果见 [Native AOT 验收记录](docs/testing/2026-12-12-native-aot-acceptance.md)。
 
 ## 离线求解
 

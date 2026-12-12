@@ -3,7 +3,6 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using SudokuPilot.Capture;
 using SudokuPilot.Solver;
 
@@ -13,12 +12,6 @@ internal static class RecognizeCommand
 {
     private const string Usage = "Usage: SudokuPilot recognize [--mode auto|classic|irregular|ice-breaker] "
         + "[--input IMAGE] [--board X,Y,WIDTH,HEIGHT] [--corrections FILE] [--output DIRECTORY]" + GameTimeouts.Usage;
-
-    internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
-    {
-        WriteIndented = true,
-        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
-    };
 
     public static int Run(string[] args, TextWriter output, TextWriter error, CancellationToken cancellationToken)
     {
@@ -46,11 +39,8 @@ internal static class RecognizeCommand
             if (geometry is null)
             {
                 GameEnd end = hudReader?.ReadEnd(pixels, cancellationToken) ?? GameEnd.None;
-                output.WriteLine(JsonSerializer.Serialize(new
-                {
-                    Status = end == GameEnd.Complete ? "complete" : "boardNotFound",
-                    End = end
-                }, Json));
+                var ending = new RecognitionEndReport(end == GameEnd.Complete ? "complete" : "boardNotFound", end);
+                output.WriteLine(JsonSerializer.Serialize(ending, CliJsonContext.Wire.RecognitionEndReport));
                 return end == GameEnd.Complete ? 0 : 1;
             }
 
@@ -80,32 +70,17 @@ internal static class RecognizeCommand
                 SaveDiagnostics(image, observation, folder);
             }
 
-            var cells = observation.Cells.Select((cell, index) => new
-            {
-                Row = index / 9 + 1,
-                Column = index % 9 + 1,
-                cell.Reading.State,
-                cell.Reading.Digit,
-                Confidence = Math.Round(cell.Reading.Confidence, 3),
-                cell.HasIce,
-                cell.IceHits,
-                Corrected = corrections.Cells.ContainsKey(index)
-            });
-            output.WriteLine(JsonSerializer.Serialize(new
-            {
-                Status = status,
-                Reason = reason,
-                observation.Mode,
-                Hud = hud,
-                RegionMapSource = corrections.Regions is null ? "visual" : "correction",
-                Board = CaptureCommand.Box(geometry.Bounds),
-                Cells = observation.Cells.Select(cell => cell.Reading.SolverValue).Chunk(9),
-                Regions = observation.Regions is null ? null
-                    : Enumerable.Range(0, 81).Select(index => observation.Regions[index]).Chunk(9),
-                Observations = cells,
-                OutputDirectory = folder,
-                ElapsedMilliseconds = timer.Elapsed.TotalMilliseconds
-            }, Json));
+            var cells = observation.Cells.Select((cell, index) => new CellObservation(
+                index / 9 + 1, index % 9 + 1, cell.Reading.State, cell.Reading.Digit,
+                Math.Round(cell.Reading.Confidence, 3), cell.HasIce, cell.IceHits, corrections.Cells.ContainsKey(index)))
+                .ToArray();
+            var report = new RecognitionReport(status, reason, observation.Mode, hud,
+                corrections.Regions is null ? "visual" : "correction", CaptureCommand.Box(geometry.Bounds),
+                observation.Cells.Select(cell => cell.Reading.SolverValue).Chunk(9).ToArray(),
+                observation.Regions is null ? null
+                    : Enumerable.Range(0, 81).Select(index => observation.Regions[index]).Chunk(9).ToArray(),
+                cells, folder, timer.Elapsed.TotalMilliseconds);
+            output.WriteLine(JsonSerializer.Serialize(report, CliJsonContext.Wire.RecognitionReport));
             return reason is null ? 0 : 1;
         }
         catch (Exception ex) when (ex is ArgumentException or ExternalException or JsonException
@@ -128,7 +103,7 @@ internal static class RecognizeCommand
         if (path is null) return new(cells, null);
 
         using var stream = File.OpenRead(path);
-        CorrectionFile file = JsonSerializer.Deserialize<CorrectionFile>(stream, Json)
+        CorrectionFile file = JsonSerializer.Deserialize(stream, CliJsonContext.Wire.CorrectionFile)
             ?? throw new ArgumentException("The corrections file must contain a JSON object.");
         foreach (CellCorrection item in file.Cells ?? [])
         {
@@ -176,7 +151,14 @@ internal static class RecognizeCommand
         overlay.Save(Path.Combine(folder, "recognition.png"), ImageFormat.Png);
     }
 
-    private sealed record CellCorrection(int Row, int Column, DigitState State, int? Digit);
-    private sealed record CorrectionFile(CellCorrection[]? Cells, int[][]? Regions);
+    internal sealed record CellCorrection(int Row, int Column, DigitState State, int? Digit);
+    internal sealed record CorrectionFile(CellCorrection[]? Cells, int[][]? Regions);
+    internal sealed record RecognitionEndReport(string Status, GameEnd End);
+    internal sealed record CellObservation(int Row, int Column, DigitState State, int? Digit, double Confidence,
+        bool HasIce, int? IceHits, bool Corrected);
+    internal sealed record RecognitionReport(string Status, string? Reason, GameMode Mode, GameHud? Hud,
+        string RegionMapSource, CaptureCommand.BoundsReport Board, int?[][] Cells, int[][]? Regions,
+        CellObservation[] Observations, string? OutputDirectory, double ElapsedMilliseconds);
+
     private sealed record Corrections(Dictionary<int, DigitReading> Cells, RegionMap? Regions);
 }

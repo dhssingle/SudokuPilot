@@ -12,7 +12,6 @@ internal static class CaptureCommand
 {
     private const string Usage = "Usage: SudokuPilot capture [--input IMAGE] [--board X,Y,WIDTH,HEIGHT] [--output DIRECTORY]"
         + GameTimeouts.Usage;
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
     public static int Run(string[] args, TextWriter output, TextWriter error, CancellationToken cancellationToken)
     {
@@ -49,17 +48,13 @@ internal static class CaptureCommand
             image.Save(Path.Combine(folder, "frame.png"), ImageFormat.Png);
             if (board is not null) SaveBoardArtifacts(image, board, folder, cancellationToken);
 
-            string report = JsonSerializer.Serialize(new
-            {
-                Status = board is null ? "boardNotFound" : "captured",
-                Source = input is null ? "game" : "image",
-                OutputDirectory = folder,
-                Image = new { image.Width, image.Height },
-                Window = position is null ? null : new { Client = Box(position.Client), position.Dpi },
-                Board = board is null ? null : Box(board.Bounds),
-                Cells = board is null ? null : DescribeCells(board, position).ToArray(),
-                ElapsedMilliseconds = timer.Elapsed.TotalMilliseconds
-            }, Json);
+            var result = new CaptureReport(board is null ? "boardNotFound" : "captured",
+                input is null ? "game" : "image", folder, new(image.Width, image.Height),
+                position is null ? null : new(Box(position.Client), position.Dpi),
+                board is null ? null : Box(board.Bounds),
+                board is null ? null : DescribeCells(board, position).ToArray(),
+                timer.Elapsed.TotalMilliseconds);
+            string report = JsonSerializer.Serialize(result, CliJsonContext.Wire.CaptureReport);
             File.WriteAllText(Path.Combine(folder, "capture.json"), report + Environment.NewLine);
             output.WriteLine(report);
             if (board is not null) return 0;
@@ -121,25 +116,24 @@ internal static class CaptureCommand
         overlay.Save(Path.Combine(folder, "overlay.png"), ImageFormat.Png);
     }
 
-    private static IEnumerable<object> DescribeCells(BoardGeometry board, WindowPosition? position)
+    private static IEnumerable<CapturedCell> DescribeCells(BoardGeometry board, WindowPosition? position)
     {
         for (int row = 0; row < 9; row++)
         for (int column = 0; column < 9; column++)
         {
             Point center = board.Center(row, column);
-            yield return new
-            {
-                Row = row + 1,
-                Column = column + 1,
-                Bounds = Box(board.Cell(row, column)),
-                ScreenCenter = position is null ? null : new
-                {
-                    X = center.X + position.Client.X,
-                    Y = center.Y + position.Client.Y
-                }
-            };
+            yield return new(row + 1, column + 1, Box(board.Cell(row, column)),
+                position is null ? null : new(center.X + position.Client.X, center.Y + position.Client.Y));
         }
     }
 
-    internal static object Box(Rectangle bounds) => new { bounds.X, bounds.Y, bounds.Width, bounds.Height };
+    internal static BoundsReport Box(Rectangle bounds) => new(bounds.X, bounds.Y, bounds.Width, bounds.Height);
+
+    internal readonly record struct BoundsReport(int X, int Y, int Width, int Height);
+    internal readonly record struct ImageDimensions(int Width, int Height);
+    internal readonly record struct ScreenPoint(int X, int Y);
+    internal sealed record CapturedWindow(BoundsReport Client, uint Dpi);
+    internal sealed record CapturedCell(int Row, int Column, BoundsReport Bounds, ScreenPoint? ScreenCenter);
+    internal sealed record CaptureReport(string Status, string Source, string OutputDirectory, ImageDimensions Image,
+        CapturedWindow? Window, BoundsReport? Board, CapturedCell[]? Cells, double ElapsedMilliseconds);
 }

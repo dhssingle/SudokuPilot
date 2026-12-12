@@ -12,7 +12,7 @@ internal static class DailyCommand
     private const string Usage = "Usage: SudokuPilot daily --all-unfinished [--dry-run]" + GameTimeouts.Usage;
     private static readonly GameMode[] Modes = [GameMode.Classic, GameMode.Irregular, GameMode.IceBreaker];
 
-    private sealed record Result(DateOnly Date, GameMode Mode, string? Difficulty, string Status,
+    internal sealed record Result(DateOnly Date, GameMode Mode, string? Difficulty, string Status,
         int Entries = 0, int InputAttempts = 0, string? Reason = null);
 
     public static int Run(string[] args, TextWriter output, TextWriter messages, CancellationToken token, ILogger? logger)
@@ -214,25 +214,23 @@ internal static class DailyCommand
 
         int Finish(string status, string? reason, int exitCode)
         {
-            output.WriteLine(JsonSerializer.Serialize(new
-            {
-                Status = status,
-                Month = first.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture),
-                Completed = results.Count(result => result.Status == "completed"),
-                AlreadyComplete = results.Count(result => result.Status == "alreadyComplete"),
-                Failed = results.Count(result => result.Status == "failed"),
-                Unavailable = results.Count(result => result.Status == "unavailable"),
-                Entries = results.Sum(result => result.Entries),
-                InputAttempts = results.Sum(result => result.InputAttempts),
-                Results = results,
-                Calendar = status == "dryRun" ? overview?.Select(day => new { day.Date, day.Availability }) : null,
-                Unscanned = dates.Where(date => !scanned.Contains(date)),
-                Reason = reason,
-                ElapsedMilliseconds = timer.Elapsed.TotalMilliseconds
-            }, RecognizeCommand.Json));
+            var report = new DailyReport(status, first.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture),
+                results.Count(result => result.Status == "completed"),
+                results.Count(result => result.Status == "alreadyComplete"),
+                results.Count(result => result.Status == "failed"),
+                results.Count(result => result.Status == "unavailable"),
+                results.Sum(result => result.Entries), results.Sum(result => result.InputAttempts), results,
+                status == "dryRun" ? overview?.Select(day => new CalendarEntry(day.Date, day.Availability)).ToArray() : null,
+                dates.Where(date => !scanned.Contains(date)).ToArray(), reason, timer.Elapsed.TotalMilliseconds);
+            output.WriteLine(JsonSerializer.Serialize(report, CliJsonContext.Wire.DailyReport));
             return exitCode;
         }
     }
+
+    internal sealed record CalendarEntry(DateOnly Date, ChallengeAvailability Availability);
+    internal sealed record DailyReport(string Status, string Month, int Completed, int AlreadyComplete, int Failed,
+        int Unavailable, int Entries, int InputAttempts, IReadOnlyList<Result> Results, CalendarEntry[]? Calendar,
+        DateOnly[] Unscanned, string? Reason, double ElapsedMilliseconds);
 
     private static Rectangle? ClosingNotice(GameScreen screen) => ChallengeCalendar.MonthNotice(screen, welcome: false);
     private static Rectangle? WelcomeNotice(GameScreen screen) => ChallengeCalendar.MonthNotice(screen, welcome: true);

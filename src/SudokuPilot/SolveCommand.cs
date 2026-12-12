@@ -1,18 +1,11 @@
 using System.Diagnostics;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using SudokuPilot.Solver;
 
 namespace SudokuPilot;
 
 internal static class SolveCommand
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
-    {
-        WriteIndented = true,
-        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
-    };
-
     public static int Run(string[] args, TextWriter output, TextWriter error, CancellationToken cancellationToken)
     {
         if (args is ["--help" or "-h"])
@@ -31,7 +24,7 @@ internal static class SolveCommand
         try
         {
             using var stream = File.OpenRead(path);
-            var input = JsonSerializer.Deserialize<BoardFile>(stream, Json);
+            BoardFile? input = JsonSerializer.Deserialize(stream, CliJsonContext.Wire.BoardFile);
             if (input?.Cells is null)
                 throw new ArgumentException("The JSON object must include a cells array.");
 
@@ -41,16 +34,11 @@ internal static class SolveCommand
             var board = new SudokuBoard(Flatten(input.Cells, "cells"), regions);
             var timer = Stopwatch.StartNew();
             SolveResult result = SudokuSolver.Solve(board, cancellationToken);
-            output.WriteLine(JsonSerializer.Serialize(new
-            {
-                result.Status,
-                result.Reason,
-                input.Cells,
-                Regions = AsRows(Enumerable.Range(0, SudokuBoard.CellCount).Select(index => regions[index])),
-                Solution = result.Solution is null ? null : AsRows(result.Solution),
-                result.Suggestions,
-                ElapsedMilliseconds = timer.Elapsed.TotalMilliseconds
-            }, Json));
+            var report = new SolveReport(result.Status, result.Reason, input.Cells,
+                AsRows(Enumerable.Range(0, SudokuBoard.CellCount).Select(index => regions[index])),
+                result.Solution is null ? null : AsRows(result.Solution),
+                result.Suggestions, timer.Elapsed.TotalMilliseconds);
+            output.WriteLine(JsonSerializer.Serialize(report, CliJsonContext.Wire.SolveReport));
             return result.Status switch
             {
                 SolveStatus.Invalid => 2,
@@ -75,5 +63,7 @@ internal static class SolveCommand
 
     private static int[][] AsRows(IEnumerable<int> values) => values.Chunk(SudokuBoard.Size).ToArray();
 
-    private sealed record BoardFile(int?[][]? Cells, int[][]? Regions);
+    internal sealed record BoardFile(int?[][]? Cells, int[][]? Regions);
+    internal sealed record SolveReport(SolveStatus Status, string? Reason, int?[][] Cells, int[][] Regions,
+        int[][]? Solution, IReadOnlyList<FillSuggestion> Suggestions, double ElapsedMilliseconds);
 }

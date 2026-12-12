@@ -89,23 +89,19 @@ internal static class PlayCommand
 
         int Finish(string status, string? reason, int exitCode, string[]? actions = null)
         {
-            output.WriteLine(JsonSerializer.Serialize(new
-            {
-                Status = status,
-                Mode = mode,
-                Difficulty = difficulty,
-                RequestedGames = count,
-                CompletedGames = games.Count(result => result.End == GameEnd.Complete),
-                Entries = games.Sum(result => result.Entries),
-                InputAttempts = games.Sum(result => result.InputAttempts),
-                Games = games.Select(game => new { game.End, game.Entries, game.InputAttempts, game.Reason }),
-                Actions = actions,
-                Reason = reason,
-                ElapsedMilliseconds = timer.Elapsed.TotalMilliseconds
-            }, RecognizeCommand.Json));
+            var report = new PlayReport(status, mode, difficulty, count,
+                games.Count(result => result.End == GameEnd.Complete),
+                games.Sum(result => result.Entries), games.Sum(result => result.InputAttempts),
+                games.Select(game => new RoundReport(game.End, game.Entries, game.InputAttempts, game.Reason)).ToArray(),
+                actions, reason, timer.Elapsed.TotalMilliseconds);
+            output.WriteLine(JsonSerializer.Serialize(report, CliJsonContext.Wire.PlayReport));
             return exitCode;
         }
     }
+
+    internal sealed record RoundReport(GameEnd End, int Entries, int InputAttempts, string? Reason);
+    internal sealed record PlayReport(string Status, GameMode Mode, string? Difficulty, int RequestedGames, int CompletedGames,
+        int Entries, int InputAttempts, RoundReport[] Games, string[]? Actions, string? Reason, double ElapsedMilliseconds);
 
     internal static string? PlayRounds(int count, List<SingleGameResult> games, Func<SingleGameResult> play, Action returnToMenu)
     {

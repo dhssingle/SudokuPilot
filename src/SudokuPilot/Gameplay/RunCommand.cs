@@ -88,9 +88,8 @@ internal static class RunCommand
 
         int Finish(string status, string? reason, int exitCode)
         {
-            output.WriteLine(JsonSerializer.Serialize(new
-                { Status = status, Mode = mode, Entries = entries, InputAttempts = attempts, Reason = reason, ElapsedMilliseconds = timer.Elapsed.TotalMilliseconds },
-                RecognizeCommand.Json));
+            var report = new RunReport(status, mode, entries, attempts, reason, timer.Elapsed.TotalMilliseconds);
+            output.WriteLine(JsonSerializer.Serialize(report, CliJsonContext.Wire.RunReport));
             return exitCode;
         }
     }
@@ -105,21 +104,11 @@ internal static class RunCommand
             { Next: { } step } => [step],
             _ => []
         };
-        output.WriteLine(JsonSerializer.Serialize(new
-        {
-            Status = "dryRun",
-            board.Mode,
-            Board = CaptureCommand.Box(board.Geometry.Bounds),
-            Cells = board.Cells.Select(cell => cell.Reading.SolverValue).Chunk(9),
-            Regions = Enumerable.Range(0, 81).Select(index => board.Regions![index]).Chunk(9),
-            Hud = hud,
-            Solve = solved.Status,
-            Reason = solved.Reason ?? ice?.Reason,
-            IcePlanMoves = ice?.PlannedMoves,
-            Actions = actions,
-            Entries = 0,
-            InputAttempts = 0
-        }, RecognizeCommand.Json));
+        var report = new DryRunReport("dryRun", board.Mode, CaptureCommand.Box(board.Geometry.Bounds),
+            board.Cells.Select(cell => cell.Reading.SolverValue).Chunk(9).ToArray(),
+            Enumerable.Range(0, 81).Select(index => board.Regions![index]).Chunk(9).ToArray(),
+            hud, solved.Status, solved.Reason ?? ice?.Reason, ice?.PlannedMoves, actions, Entries: 0, InputAttempts: 0);
+        output.WriteLine(JsonSerializer.Serialize(report, CliJsonContext.Wire.DryRunReport));
         return solved.Status is SolveStatus.Invalid or SolveStatus.Unsolvable || ice is { Next: null } ? 1 : 0;
     }
 
@@ -131,4 +120,10 @@ internal static class RunCommand
             throw new ArgumentException("--interval-ms must be between 100 and 2500.");
         return milliseconds;
     }
+
+    internal sealed record RunReport(string Status, GameMode Mode, int Entries, int InputAttempts, string? Reason,
+        double ElapsedMilliseconds);
+    internal sealed record DryRunReport(string Status, GameMode Mode, CaptureCommand.BoundsReport Board, int?[][] Cells,
+        int[][] Regions, GameHud? Hud, SolveStatus Solve, string? Reason, int? IcePlanMoves, FillSuggestion[] Actions,
+        int Entries, int InputAttempts);
 }

@@ -169,8 +169,8 @@ internal static class DigitReader
     private static DigitTemplate[] LoadTemplates()
     {
         using Stream source = typeof(DigitReader).Assembly.GetManifestResourceStream("SudokuPilot.Recognition.digits.json")!;
-        return JsonSerializer.Deserialize<DigitTemplate[]>(source, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        return JsonSerializer.Deserialize(source, CliJsonContext.Wire.DigitTemplateArray)!;
     }
 
-    private sealed record DigitTemplate(int Digit, double Aspect, uint[] Rows);
+    internal sealed record DigitTemplate(int Digit, double Aspect, uint[] Rows);
 }

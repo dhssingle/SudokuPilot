@@ -1,3 +1,5 @@
+using System.Drawing;
+using System.Text.Json;
 using Xunit;
 
 namespace SudokuPilot.Tests;
@@ -51,5 +53,39 @@ public sealed class CommandLineTests
         var duration = TimeSpan.FromSeconds(seconds);
 
         Assert.Equal(new GameTimeouts(duration, duration, duration, duration, duration), GameTimeouts.Parse(options));
+    }
+
+    [Fact]
+    public void RecognizeReadsCorrectionsAndReportsBlankWithoutJsonReflection()
+    {
+        Assert.False(JsonSerializer.IsReflectionEnabledByDefault);
+        string fixture = Path.Combine(AppContext.BaseDirectory, "fixtures", "classic-windowed.png");
+        string corrections = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(corrections, """{"Cells":[{"row":1,"column":1,"state":"blank","digit":null}]}""");
+            using var image = new Bitmap(fixture);
+            using var output = new StringWriter();
+            using var error = new StringWriter();
+
+            int exit = Program.Run(["recognize", "--mode", "classic", "--input", fixture, "--corrections", corrections,
+                "--board", $"0,0,{image.Width},{image.Height}"], output, error);
+
+            Assert.Equal(0, exit);
+            Assert.Empty(error.ToString());
+            using var document = JsonDocument.Parse(output.ToString());
+            JsonElement result = document.RootElement;
+            Assert.Equal("recognized", result.GetProperty("status").GetString());
+            Assert.Equal("classic", result.GetProperty("mode").GetString());
+            Assert.Equal(0, result.GetProperty("cells")[0][0].GetInt32());
+            JsonElement observation = result.GetProperty("observations")[0];
+            Assert.Equal("blank", observation.GetProperty("state").GetString());
+            Assert.Equal(JsonValueKind.Null, observation.GetProperty("digit").ValueKind);
+            Assert.True(observation.GetProperty("corrected").GetBoolean());
+        }
+        finally
+        {
+            File.Delete(corrections);
+        }
     }
 }
