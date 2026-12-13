@@ -76,6 +76,38 @@ public sealed class ChallengeCalendarTests
         Assert.Equal(ChallengeAvailability.Unknown, cards[2].Availability);
     }
 
+    [Theory]
+    [InlineData(3, 10, "Easy", "Hard", "Easy")]
+    [InlineData(4, 1, "Expert", "Easy", "Easy")]
+    [InlineData(5, 1, "Medium", "Medium", "Medium")]
+    [InlineData(7, 1, "Easy", "Easy", "Hard")]
+    [InlineData(7, 5, "Medium", "Easy", "Easy")]
+    [InlineData(7, 6, "Easy", "Easy", "Hard")]
+    public void ReadsTheDateLabelMissedByFullScreenOcr(int month, int day,
+        string classic, string irregular, string iceBreaker)
+    {
+        var selected = new DateOnly(2026, month, day);
+        var today = new DateOnly(2026, month, DateTime.DaysInMonth(2026, month));
+        using var bitmap = new Bitmap(Path.Combine(AppContext.BaseDirectory, "fixtures", $"calendar-date-{selected:yyyy-MM-dd}.png"));
+        var image = new PixelImage(bitmap);
+        var reader = new GameTextReader();
+        TextWord[][] words = reader.ReadWords(image, new Rectangle(Point.Empty, bitmap.Size), CancellationToken.None);
+
+        Assert.Null(ChallengeCalendar.ReadCards(new GameScreen(image, words), selected, today));
+
+        var screen = new GameScreen(image, words, reader);
+        var cards = Assert.IsType<ChallengeCard[]>(ChallengeCalendar.ReadCards(screen, selected, today));
+        Assert.Equal(new[] { GameMode.Classic, GameMode.Irregular, GameMode.IceBreaker }, cards.Select(card => card.Mode));
+        Assert.Equal(new[] { classic, irregular, iceBreaker }, cards.Select(card => card.Difficulty));
+        Assert.All(cards, card => Assert.Equal(ChallengeAvailability.Pending, card.Availability));
+        Assert.Null(ChallengeCalendar.ReadCards(screen, selected.AddDays(1), today));
+
+        TextWord[] differentDate = [new(selected.ToString("MMMM", CultureInfo.InvariantCulture), new(574, 205, 44, 18)),
+            new((day + 1).ToString(CultureInfo.InvariantCulture), new(628, 205, 22, 18))];
+        var conflictingScreen = new GameScreen(image, [.. words, differentDate], reader);
+        Assert.Null(ChallengeCalendar.ReadCards(conflictingScreen, selected, today));
+    }
+
     [Fact]
     public void MonthEndNoticeRequiresTheMonthHeadingAndDismissInstruction()
     {

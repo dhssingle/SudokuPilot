@@ -3,13 +3,17 @@ using SudokuPilot.Capture;
 
 namespace SudokuPilot.Recognition;
 
-internal sealed class GameScreen(PixelImage image, TextWord[][] lines)
+internal sealed class GameScreen(PixelImage image, TextWord[][] lines, GameTextReader? reader = null,
+    CancellationToken cancellationToken = default)
 {
+    private string[]? enhancedDateLabels;
+
     public static readonly IReadOnlyList<string> Difficulties = Array.AsReadOnly(
         new[] { "Easy", "Medium", "Hard", "Expert", "Master", "Grandmaster" });
 
     public PixelImage Image { get; } = image;
     public Rectangle Bounds => new(0, 0, Image.Width, Image.Height);
+    internal IReadOnlyList<TextWord[]> TextLines => lines;
 
     public string? BlockingPrompt => new[] { "Save Conflict", "Leave Challenge", "Keep Playing", "Resume Game" }
         .FirstOrDefault(label => Locate(label, Area(0.15, 0.1, 0.85, 0.7)) is not null);
@@ -20,7 +24,18 @@ internal sealed class GameScreen(PixelImage image, TextWord[][] lines)
     private Rectangle ResultArea => Area(0.08, 0.12, 0.92, 0.86);
 
     public static GameScreen Read(GameTextReader reader, PixelImage image, CancellationToken token)
-        => new(image, reader.ReadWords(image, new Rectangle(0, 0, image.Width, image.Height), token));
+        => new(image, reader.ReadWords(image, new Rectangle(0, 0, image.Width, image.Height), token), reader, token);
+
+    internal IReadOnlyList<string> ReadEnhancedDateLabels(Rectangle calendarTab)
+    {
+        // The date is on the amber tab to the left of Calendar. Exclude its medal icon.
+        Rectangle area = Rectangle.FromLTRB(calendarTab.Left - calendarTab.Width * 13 / 4,
+            calendarTab.Top - calendarTab.Height, calendarTab.Left - calendarTab.Width / 2,
+            calendarTab.Bottom + 3);
+        return enhancedDateLabels ??= reader is not null && Bounds.Contains(area) && area.Width >= 30 && area.Height >= 15
+            ? reader.ReadDateLabels(Image, area, cancellationToken).ToArray()
+            : [];
+    }
 
     public Rectangle? MainMenuTarget(string label)
     {

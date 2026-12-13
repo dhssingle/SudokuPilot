@@ -1,6 +1,6 @@
 # 真机识别样本
 
-这些裁图来自 Microsoft Sudoku 2.13.10222.0 的真实棋盘，采集时为数字主题、120 DPI。文件为棋盘或单元格裁图。整盘数字和预期游戏状态标注在 `RecognitionTests.cs`。
+这些样本来自 Microsoft Sudoku 2.13.10222.0，采集时为数字主题、120 DPI。棋盘与单元格的预期状态标注在 `RecognitionTests.cs`，日历日期和挑战卡片的预期状态标注在 `ChallengeCalendarTests.cs`。
 
 | 文件 | 场景 |
 | --- | --- |
@@ -14,3 +14,4 @@
 | `irregular-ordinary.png` | Irregular Easy 普通局初始棋盘，区域布局与每日挑战不同，测试逐格核对边界生成的区域映射。 |
 | `irregular-blue-four.png` | 同一普通局中 R8C8 的蓝色 `4`。此格用于回归彩色区域边缘旁的玩家填数回读。 |
 | `irregular-grandmaster-blank.png` | 2026-12-12 Irregular Grandmaster 最大化批次第 2 局的 R1C3。底部蓝色区域阴影曾被识别为候选笔记，预期状态为空白。 |
+| `calendar-date-2026-03-10.png`、`calendar-date-2026-04-01.png`、`calendar-date-2026-05-01.png`、`calendar-date-2026-07-01.png`、`calendar-date-2026-07-05.png`、`calendar-date-2026-07-06.png` | 历史每日挑战的日期详情页，客户区 2560×1389。全屏 OCR 曾漏读日期标签，局部增强后应确认对应日期与三张待办卡片，并拒绝相邻日期。样本遮盖了右上角的账号信息。 |

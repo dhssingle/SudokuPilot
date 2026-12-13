@@ -104,12 +104,8 @@ internal static class ChallengeCalendar
     public static ChallengeCard[]? ReadCards(GameScreen screen, DateOnly selected, DateOnly today)
     {
         Rectangle? tab = CalendarTab(screen);
-        if (tab is null || selected.Year != today.Year || selected.Month != today.Month) return null;
-
-        Rectangle tabs = Rectangle.FromLTRB(0, tab.Value.Top - tab.Value.Height * 2, tab.Value.Left, tab.Value.Bottom + 2);
-        string dateLabel = selected.ToString("MMMM d", CultureInfo.InvariantCulture);
-        if (screen.Locate(dateLabel, tabs) is null
-            && (selected != today || screen.Locate("Today", tabs) is null))
+        if (tab is null || selected > today || selected.Year != today.Year || selected.Month != today.Month
+            || !MatchesSelectedDate(screen, tab.Value, selected, today))
             return null;
 
         var area = screen.Area(0.03, 0.34, 0.96, 0.85);
@@ -140,6 +136,46 @@ internal static class ChallengeCalendar
         }
 
         return cards.ToArray();
+    }
+
+    private static bool MatchesSelectedDate(GameScreen screen, Rectangle calendarTab, DateOnly selected, DateOnly today)
+    {
+        Rectangle tabs = Rectangle.FromLTRB(0, calendarTab.Top - calendarTab.Height * 2,
+            calendarTab.Left, calendarTab.Bottom + 2);
+        int matches = 0;
+        foreach (TextWord[] line in screen.TextLines)
+        {
+            for (int index = 0; index < line.Length; index++)
+            {
+                TextWord word = line[index];
+                if (!tabs.Contains(GameScreen.Center(word.Bounds))) continue;
+                string first = word.Text.Trim('!', '?', ':', '.', ',');
+                DateOnly? observed = ParseDateLabel(first, today);
+                if (observed is null && index + 1 < line.Length && tabs.Contains(GameScreen.Center(line[index + 1].Bounds)))
+                    observed = ParseDateLabel($"{first} {line[index + 1].Text.Trim('!', '?', ':', '.', ',')}", today);
+                if (observed is null) continue;
+                if (observed != selected || ++matches > 1) return false;
+            }
+        }
+        if (matches == 1) return true;
+
+        bool matched = false;
+        foreach (string label in screen.ReadEnhancedDateLabels(calendarTab))
+        {
+            DateOnly? observed = ParseDateLabel(label, today);
+            if (observed is null) continue;
+            if (observed != selected) return false;
+            matched = true;
+        }
+        return matched;
+    }
+
+    private static DateOnly? ParseDateLabel(string label, DateOnly today)
+    {
+        if (label.Equals("Today", StringComparison.OrdinalIgnoreCase)) return today;
+        return DateOnly.TryParseExact(
+            string.Create(CultureInfo.InvariantCulture, $"{label} {today.Year:D4}"), "MMMM d yyyy",
+            CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out DateOnly date) ? date : null;
     }
 
     private static List<(int Top, int Bottom)> ReadRows(PixelImage image, Point[] centers, int startY, int spacing, int weeks)
