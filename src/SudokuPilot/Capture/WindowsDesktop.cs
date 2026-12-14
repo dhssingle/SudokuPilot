@@ -20,7 +20,7 @@ internal sealed class WindowsDesktop
             throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not enable physical-pixel coordinates.");
     }
 
-    public WindowPosition WaitForGame(TimeSpan timeout, CancellationToken cancellationToken)
+    public WindowPosition WaitForGame(TimeSpan timeout, CancellationToken cancellationToken, bool activate = false)
     {
         var waiting = Stopwatch.StartNew();
         do
@@ -30,6 +30,12 @@ internal sealed class WindowsDesktop
             if (foreground != 0 && IsGameWindow(foreground))
                 return ReadPosition(foreground);
 
+            if (activate)
+            {
+                ActivateGame();
+                activate = false;
+            }
+
             cancellationToken.WaitHandle.WaitOne(100);
         }
         while (waiting.Elapsed < timeout);
@@ -37,6 +43,17 @@ internal sealed class WindowsDesktop
         cancellationToken.ThrowIfCancellationRequested();
         throw new InvalidOperationException(
             $"Microsoft Sudoku did not reach the foreground within {timeout.TotalSeconds:0}s. Open the game and switch to it.");
+    }
+
+    private static void ActivateGame()
+    {
+        string explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+        using Process? shell = Process.Start(new ProcessStartInfo(explorer)
+        {
+            ArgumentList = { $@"shell:AppsFolder\{GamePackage}!App" },
+            UseShellExecute = true,
+            WindowStyle = ProcessWindowStyle.Hidden
+        });
     }
 
     public WindowPosition ReadPosition(nint window)

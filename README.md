@@ -29,11 +29,13 @@ SudokuPilot 是一个 Windows 命令行工具，可以帮你在 Microsoft Sudoku
 
 ## 连打普通局
 
-先回到游戏主菜单。要连玩 10 局 Classic Easy，运行下面的命令，然后切回游戏。
+先回到游戏主菜单。要连玩 10 局 Classic Easy，运行下面的命令。
 
 ```powershell
 .\SudokuPilot.exe play --mode classic --difficulty easy --count 10
 ```
+
+`play` 默认会请求 Windows 把游戏切到前台，随后最多等 45 秒让主菜单加载完成。想自己切回时，加 `--no-activate`。
 
 `--mode` 可选 `classic` 或 `irregular`。难度从低到高是 `easy`、`medium`、`hard`、`expert`、`master` 和 `grandmaster`。每次确认胜利后才计一局。命令结束时会输出已完成的局数和停止原因。
 

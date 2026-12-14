@@ -67,7 +67,7 @@ internal sealed class GameNavigator(
         => WaitUntil(expected, timeouts.Navigation)
             ?? throw new InvalidOperationException($"Could not confirm the game screen within {timeouts.Navigation.TotalSeconds:0}s after {description}.");
 
-    private GameScreen? WaitUntil(Func<GameScreen, bool> expected, TimeSpan limit)
+    public GameScreen? WaitUntil(Func<GameScreen, bool> expected, TimeSpan limit)
     {
         var waiting = Stopwatch.StartNew();
         do

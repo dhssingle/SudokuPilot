@@ -9,7 +9,7 @@ namespace SudokuPilot.Gameplay;
 
 internal static class PlayCommand
 {
-    private const string Usage = "Usage: SudokuPilot play --mode classic|irregular --difficulty DIFFICULTY --count N [--dry-run]"
+    private const string Usage = "Usage: SudokuPilot play --mode classic|irregular --difficulty DIFFICULTY --count N [--activate|--no-activate] [--dry-run]"
         + GameTimeouts.Usage;
 
     public static int Run(string[] args, TextWriter output, TextWriter messages, CancellationToken token, ILogger? logger)
@@ -17,7 +17,10 @@ internal static class PlayCommand
         if (args is ["--help" or "-h"])
         {
             output.WriteLine(Usage);
-            output.WriteLine("Start at the Microsoft Sudoku main menu. F8 pauses or resumes, Esc stops.");
+            output.WriteLine("By default, the CLI asks Windows to bring Microsoft Sudoku to the foreground. "
+                + "Use --no-activate to switch to the game yourself.");
+            output.WriteLine($"The CLI waits up to {GameTimeouts.Default.Foreground.TotalSeconds:0}s for the game, "
+                + $"then up to {GameTimeouts.Default.Navigation.TotalSeconds:0}s for the main menu. F8 pauses or resumes, Esc stops.");
             return 0;
         }
 
@@ -28,7 +31,8 @@ internal static class PlayCommand
         List<SingleGameResult> games = [];
         try
         {
-            var options = new CliOptions(args, ["--mode", "--difficulty", "--count", GameTimeouts.Option], ["--dry-run"]);
+            var options = new CliOptions(args, ["--mode", "--difficulty", "--count", GameTimeouts.Option],
+                ["--activate", "--no-activate", "--dry-run"]);
             GameTimeouts timeouts = GameTimeouts.Parse(options);
             mode = BoardReader.ParseMode(options.Value("--mode"));
             if (mode is not (GameMode.Classic or GameMode.Irregular))
@@ -39,22 +43,29 @@ internal static class PlayCommand
             if (!int.TryParse(options.Value("--count"), NumberStyles.None, CultureInfo.InvariantCulture, out count) || count < 1)
                 throw new ArgumentException("--count must be a positive integer.");
 
+            bool activate = !options.Has("--no-activate");
+            if (!activate && options.Has("--activate"))
+                throw new ArgumentException("Use either --activate or --no-activate, not both.");
+
             var desktop = new WindowsDesktop();
-            WindowPosition position = desktop.WaitForGame(timeouts.Foreground, token);
+            WindowPosition position = desktop.WaitForGame(timeouts.Foreground, token, activate: activate);
             var text = new GameTextReader();
             string label = mode.ToString();
-            if (options.Has("--dry-run"))
+            bool dryRun = options.Has("--dry-run");
+            if (!dryRun) messages.WriteLine("F8 pauses or resumes the batch, Esc stops.");
+            using var control = dryRun ? null : new RunControl(messages, token);
+            var navigation = new GameNavigator(desktop, position.Handle, text, control, timeouts, token);
+            if (navigation.WaitUntil(s => s.MainMenuTarget(label) is not null, timeouts.Navigation) is null)
             {
-                var reader = new GameNavigator(desktop, position.Handle, text, null, timeouts, token);
-                GameScreen screen = reader.Read();
-                bool menu = screen.MainMenuTarget(label) is not null;
-                return Finish("dryRun", menu ? null : "Open the Microsoft Sudoku main menu before starting.",
-                    menu ? 0 : 2, menu ? [$"Open {label}, select {difficulty}, and verify {count} wins."] : []);
+                string menuReason = $"Could not confirm the Microsoft Sudoku main menu within {timeouts.Navigation.TotalSeconds:0}s "
+                    + "after the game reached the foreground. Close any open dialogs and return to the main menu.";
+                if (dryRun) return Finish("dryRun", menuReason, 2, []);
+                throw new InvalidOperationException(menuReason);
             }
 
-            messages.WriteLine("F8 pauses or resumes the batch, Esc stops.");
-            using var control = new RunControl(messages, token);
-            var navigation = new GameNavigator(desktop, position.Handle, text, control, timeouts, token);
+            if (dryRun)
+                return Finish("dryRun", null, 0, [$"Open {label}, select {difficulty}, and verify {count} wins."]);
+
             var target = new GameTarget(mode, difficulty, false);
             string? reason = PlayRounds(count, games, PlayRound, ReturnToMenu);
             return reason is null ? Finish("complete", null, 0)
