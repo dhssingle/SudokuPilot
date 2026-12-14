@@ -36,7 +36,8 @@ internal sealed class SingleGame(WindowsDesktop desktop, GameHudReader hudReader
             GameMode mode = board.Mode;
             PlaySpeed timing = (speed ?? PlaySpeed.Safe).ForBoard(frame.Hud!);
             int firstRead = timing.InitialDelay(mode, interval);
-            bool canRetryInitialSelection = target is not null;
+            bool retryOrdinaryIrregular = mode == GameMode.Irregular && frame.Hud!.Challenge is null;
+            bool canRetrySelection = target is not null || retryOrdinaryIrregular;
             int idleReads = 0;
             while (entries < SudokuBoard.CellCount)
             {
@@ -112,16 +113,26 @@ internal sealed class SingleGame(WindowsDesktop desktop, GameHudReader hudReader
                         break;
                     }
                 }
-                if (paused || (button is null && blank && canRetryInitialSelection))
+                if (paused)
                 {
-                    canRetryInitialSelection = false;
+                    canRetrySelection = false;
                     RefreshAfterPause();
+                    continue;
+                }
+                if (button is null && blank && !selected && canRetrySelection)
+                {
+                    canRetrySelection = false;
+                    ObservedBoard before = board;
+                    RefreshAfterPause();
+                    if (!GameInteraction.IsSameBoard(before, board))
+                        return Finish(GameEnd.None, "The board changed before the cell selection could be retried.", 1);
+                    logger?.LogInformation("Retrying selection of empty R{Row}C{Column}.", action.Row, action.Column);
                     continue;
                 }
                 if (button is null)
                     return Finish(GameEnd.None,
                         $"Could not confirm selection of empty R{action.Row}C{action.Column} (selected: {selected}, blank: {blank}).", 1);
-                canRetryInitialSelection = false;
+                canRetrySelection = false;
                 if (control.Check())
                 {
                     RefreshAfterPause();
@@ -138,6 +149,7 @@ internal sealed class SingleGame(WindowsDesktop desktop, GameHudReader hudReader
                 if (frame.End is GameEnd.Failed or GameEnd.Interrupted)
                     return Finish(frame.End, EndReason(frame.End), 1);
                 entries++;
+                canRetrySelection = retryOrdinaryIrregular;
                 idleReads = 0;
                 if (frame.End == GameEnd.Complete) return Finish(GameEnd.Complete, null, 0);
                 board = RequireActive(frame, mode, target);

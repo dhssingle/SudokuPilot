@@ -46,3 +46,31 @@ Microsoft Sudoku 2.13.10222.0，英文数字主题，120 DPI。客户区固定�
 正式 CLI 执行 `play --mode classic --difficulty easy --count 3 --speed fast`，连续通关 3 局，用时 127.12 秒。逐局确认 40、38、40 格，共 118 次输入，无重试或安全停止，未另行记录 Mistakes。两次通过结果页换题，最后一局未再开局。测试结束后恢复原窗口。未在 Irregular 上复测此次换题改动。
 
 本地探针记录见 `artifacts/speed2/`，正式 CLI 日志、结果及末帧见 `artifacts/speed/replay-mini/`。Release 构建和 79 项测试通过。
+
+## Irregular Grandmaster 开局标题回归
+
+Windows 11、Microsoft Sudoku 2.13.10222.0 英文数字主题，1185×1083 客户区，120 DPI。选择 Irregular Grandmaster 后棋盘已显示，但计时器覆盖了难度名称末尾。启动与棋盘回读均将标题读成 `Irregular Grandmastéime:`，导致原版在填数前等待 45 秒并停止。
+
+使用[真机截图](../../samples/recognition/irregular-grandmaster-overlapping-timer.png)回归。只有识别到 Irregular、Grandmaster 的可见前缀、相邻的计时器及有效时间，才接受这个重叠格式。开局画面另外校验紫色标题栏。请求其他模式、难度或 Daily Challenge 时仍不匹配。
+
+修复后的开局判定通过。对当前棋盘运行 `run --mode irregular --dry-run` 得到唯一解，输入次数为 0。Release 构建和 84 项测试通过。此次验证未启动 50 局批次。
+
+### 1185×1083 连玩验收
+
+沿用上述游戏版本、主题、尺寸和 DPI，通过终端执行下列命令，使用默认速度和超时。
+
+```powershell
+.\SudokuPilot.exe play --mode irregular --difficulty grandmaster --count 10
+```
+
+首批连续通关 2 局，第 3 局的 `R4C5 = 9` 已写入，图像与单一数字模板的匹配分数略低于阈值。加入同局另一个蓝色 9 的模板，保持识别阈值，用[失败格截图](../../samples/recognition/irregular-blue-nine.png)回归。重新识别后继续完成该局。
+
+第二批连续通关 8 局，第 9 局因未能确认选中空白的 `R8C9` 停止，481 次数字输入均已回读确认。普通 Irregular 局允许在重新确认整盘的数字、格状态与分区一致后重试选格一次。重选后仍须确认选中且为空白，才发送数字。失败的两批和补完局均单独记录。
+
+第三批连续通关 9 局，第 10 局首次选格前后识别结果不一致，在零数字输入时停止。普通 Irregular 开局改为两次识别结果一致后再开始选格。补完第 10 局用 53 次数字输入，均通过回读。
+
+第四批第 5 局剩余的 `R7C3` 被角落的蓝色分区阴影视为候选笔记。加入[角落阴影截图](../../samples/recognition/irregular-corner-shadow.png)回归，验证空白和真实笔记两种情况。修复后只填入 `R7C3 = 6`，确认该局胜利。
+
+最终批次从主菜单连续通关 10/10 局，耗时 816.03 秒，共 553 次数字输入，全部通过回读。没有重选、暂停或安全停止。末局结算页显示 `Mistakes 0` 和 `Hints Used 0`，到达目标后没有额外开局。Release 构建和 87 项测试通过。
+
+最终批次的预演、输入日志、JSON 结果和末局结算截图位于本地 `artifacts/irregular-v013-narrow/`。中断记录分别位于 `artifacts/irregular-v013-acceptance/`、`artifacts/irregular-v013-verified/`、`artifacts/irregular-v013-final/` 和 `artifacts/irregular-v013-release/`。

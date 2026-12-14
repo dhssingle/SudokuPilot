@@ -69,6 +69,20 @@ internal static class GameInteraction
         return legal.OrderBy(action => blanks[Unit(action.Row - 1, action.Column - 1)]).ToArray();
     }
 
+    public static bool IsSameBoard(ObservedBoard before, ObservedBoard after)
+    {
+        if (after.Mode != before.Mode || before.Regions is null || after.Regions is null) return false;
+        for (int index = 0; index < before.Cells.Length; index++)
+        {
+            ObservedCell prior = before.Cells[index];
+            ObservedCell current = after.Cells[index];
+            if (before.Regions[index] != after.Regions[index] || prior.Reading.State != current.Reading.State
+                || prior.Reading.Digit != current.Reading.Digit || prior.HasIce != current.HasIce || prior.IceHits != current.IceHits)
+                return false;
+        }
+        return true;
+    }
+
     public static bool MatchesReadback(ObservedBoard before, ObservedBoard after, FillSuggestion entry)
     {
         if (after.Mode != before.Mode || before.Regions is null || after.Regions is null) return false;

@@ -52,8 +52,11 @@ public sealed class GameplayTests
         var after = before with { Cells = current };
         var action = new FillSuggestion(1, 1, 9);
 
+        current[2] = new(new(DigitState.Given, 3, 0.9), false);
+        Assert.True(GameInteraction.IsSameBoard(before, after));
         Assert.False(GameInteraction.MatchesReadback(before, after, action));
         current[0] = new(new(DigitState.Entered, 9), false);
+        Assert.False(GameInteraction.IsSameBoard(before, after));
         Assert.True(GameInteraction.MatchesReadback(before, after, action));
         current[1] = new(new(DigitState.Entered, 2), false);
         Assert.False(GameInteraction.MatchesReadback(before, after, action));

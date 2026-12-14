@@ -45,18 +45,34 @@ internal sealed class GameNavigator(
         WaitFor(screen => screen.HasBoardTitle(game.Mode, game.Difficulty, game.IsChallenge), "opening the requested board");
         var player = new SingleGame(desktop, new GameHudReader(text), null, timeouts, token);
         var waiting = Stopwatch.StartNew();
+        bool requireSettledBoard = game is { Mode: GameMode.Irregular, IsChallenge: false };
+        ObservedBoard? previous = null;
         while (true)
         {
-            if (control.Check()) waiting.Restart();
+            if (control.Check())
+            {
+                waiting.Restart();
+                previous = null;
+            }
             LiveGameFrame frame = player.Observe(desktop.ReadPosition(handle), game.Mode);
             try
             {
-                SingleGame.RequireActive(frame, game.Mode, game);
-                return player.Play(frame, game.Mode, control, null, logger, game, speed);
+                ObservedBoard board = SingleGame.RequireActive(frame, game.Mode, game);
+                if (!requireSettledBoard || previous is not null && GameInteraction.IsSameBoard(previous, board))
+                    return player.Play(frame, game.Mode, control, null, logger, game, speed);
+                previous = board;
             }
             catch (InvalidOperationException) when (frame.End == GameEnd.None && waiting.Elapsed < timeouts.BoardReady)
             {
-                if (control.Wait(250)) waiting.Restart();
+                previous = null;
+            }
+            if (waiting.Elapsed >= timeouts.BoardReady)
+                throw new InvalidOperationException("The new board did not settle before the first cell selection.");
+            // The title and grid may be visible while the new Irregular board is still loading.
+            if (control.Wait(previous is null ? 250 : 1200))
+            {
+                waiting.Restart();
+                previous = null;
             }
         }
     }

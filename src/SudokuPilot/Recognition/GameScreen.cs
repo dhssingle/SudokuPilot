@@ -90,7 +90,11 @@ internal sealed class GameScreen(PixelImage image, TextWord[][] lines, GameTextR
     {
         if (BlockingPrompt is not null) return false;
         string label = mode == GameMode.IceBreaker ? "Ice Breaker" : mode.ToString();
-        if (Locate($"{label} {difficulty}", Area(0.02, 0, 0.72, 0.13)) is not { } title) return false;
+        Rectangle area = Area(0.02, 0, 0.72, 0.13);
+        Rectangle? exact = Locate($"{label} {difficulty}", area);
+        bool overlappingTimer = exact is null && !challenge && mode == GameMode.Irregular
+            && difficulty.Equals("Grandmaster", StringComparison.OrdinalIgnoreCase);
+        if ((exact ?? (overlappingTimer ? OverlappingIrregularTitle(area) : null)) is not { } title) return false;
         // On narrow windows the timer text can start immediately after Grandmaster.
         int matches = 0;
         for (int i = 1; i <= 5; i++)
@@ -99,9 +103,22 @@ internal sealed class GameScreen(PixelImage image, TextWord[][] lines, GameTextR
             if (x >= Image.Width) return false;
             Rgb background = Image[x, Center(title).Y];
             bool orange = background.Red > 200 && background.Green < 120 && background.Blue < 60;
-            if (challenge ? orange : !orange && background.Blue > background.Green + 40) matches++;
+            bool ordinary = background.Blue > background.Green + 40;
+            bool purple = ordinary && background.Red > background.Green + 30;
+            if (challenge ? orange : overlappingTimer ? purple : ordinary) matches++;
         }
         return matches >= 3;
+    }
+
+    private Rectangle? OverlappingIrregularTitle(Rectangle area)
+    {
+        foreach (TextWord[] line in lines)
+        {
+            TextWord[] header = line.Where(word => area.Contains(Center(word.Bounds))).ToArray();
+            if (header.Length > 0 && GameHudReader.HasOverlappingIrregularTitle(string.Join(' ', header.Select(word => word.Text))))
+                return header.Select(word => word.Bounds).Aggregate(Rectangle.Union);
+        }
+        return null;
     }
 
     public Rectangle? VictoryAnimation()

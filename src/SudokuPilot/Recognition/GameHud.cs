@@ -75,11 +75,15 @@ internal sealed partial class GameHudReader(GameTextReader text)
         }
 
         Match title = ActiveTitle().Match(text);
-        return new(mode, Timer().IsMatch(text), ice, challenge, title.Success)
+        bool overlappingTimer = !title.Success && mode == GameMode.Irregular && challenge is null
+            && HasOverlappingIrregularTitle(text);
+        return new(mode, Timer().IsMatch(text) || overlappingTimer, ice, challenge, title.Success || overlappingTimer)
         {
-            Difficulty = title.Success ? title.Groups[1].Value : null
+            Difficulty = title.Success ? title.Groups[1].Value : overlappingTimer ? "Grandmaster" : null
         };
     }
+
+    internal static bool HasOverlappingIrregularTitle(string text) => OverlappingIrregularTitle().IsMatch(text);
 
     internal static GameEnd ParseEnd(string text)
     {
@@ -106,6 +110,10 @@ internal sealed partial class GameHudReader(GameTextReader text)
 
     [GeneratedRegex(@"\b(?:Classic|Irregular|Ice\s*Breaker)\s+(Easy|Medium|Hard|Expert|Master|Grandmaster)\b", Options)]
     private static partial Regex ActiveTitle();
+
+    // At some window sizes the Time label overlaps the end of Grandmaster in the ordinary HUD.
+    [GeneratedRegex(@"\bIrregular\s+Grandmast(?:[eé]r?)?\s*T?ime\s*[:.]?\s*\d{1,3}\s*[:.]\s*[0-5]\d\b", Options)]
+    private static partial Regex OverlappingIrregularTitle();
 
     [GeneratedRegex(@"\b(\d{1,2})\s*/\s*(\d{1,2})\s+Cleared\b", Options)]
     private static partial Regex IceCount();

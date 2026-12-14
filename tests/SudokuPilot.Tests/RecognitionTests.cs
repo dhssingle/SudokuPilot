@@ -97,21 +97,25 @@ public sealed class RecognitionTests
         Assert.Null(reading.Digit);
     }
 
-    [Fact]
-    public void ReadsEnteredBlueFourBesideAnIrregularRegionBorder()
+    [Theory]
+    [InlineData("irregular-blue-four.png", 4)]
+    [InlineData("irregular-blue-nine.png", 9)]
+    public void ReadsEnteredBlueDigitBesideAnIrregularRegionBorder(string file, int digit)
     {
-        using var image = new Bitmap(Path.Combine(AppContext.BaseDirectory, "fixtures", "irregular-blue-four.png"));
+        using var image = new Bitmap(Path.Combine(AppContext.BaseDirectory, "fixtures", file));
 
         DigitReading reading = DigitReader.Read(new PixelImage(image), new Rectangle(Point.Empty, image.Size), coloredBorders: true);
 
         Assert.Equal(DigitState.Entered, reading.State);
-        Assert.Equal(4, reading.Digit);
+        Assert.Equal(digit, reading.Digit);
     }
 
-    [Fact]
-    public void ReadsBlankCellBesideAnIrregularRegionShadow()
+    [Theory]
+    [InlineData("irregular-grandmaster-blank.png")]
+    [InlineData("irregular-corner-shadow.png")]
+    public void ReadsBlankCellBesideAnIrregularRegionShadow(string file)
     {
-        using var image = new Bitmap(Path.Combine(AppContext.BaseDirectory, "fixtures", "irregular-grandmaster-blank.png"));
+        using var image = new Bitmap(Path.Combine(AppContext.BaseDirectory, "fixtures", file));
 
         DigitReading reading = DigitReader.Read(new PixelImage(image), new Rectangle(Point.Empty, image.Size), coloredBorders: true);
 
@@ -119,10 +123,12 @@ public sealed class RecognitionTests
         Assert.Null(reading.Digit);
     }
 
-    [Fact]
-    public void PreservesCandidateNotesBesideAnIrregularRegionShadow()
+    [Theory]
+    [InlineData("irregular-grandmaster-blank.png")]
+    [InlineData("irregular-corner-shadow.png")]
+    public void PreservesCandidateNotesBesideAnIrregularRegionShadow(string file)
     {
-        using var image = new Bitmap(Path.Combine(AppContext.BaseDirectory, "fixtures", "irregular-grandmaster-blank.png"));
+        using var image = new Bitmap(Path.Combine(AppContext.BaseDirectory, "fixtures", file));
         using (var graphics = Graphics.FromImage(image))
         using (var font = new Font("Segoe UI", 16, GraphicsUnit.Pixel))
         {

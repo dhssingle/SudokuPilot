@@ -70,6 +70,24 @@ public sealed class BatchNavigationTests
     }
 
     [Fact]
+    public void IrregularGrandmasterCanBeConfirmedWhenItsTimerOverlapsTheTitle()
+    {
+        using var bitmap = new Bitmap(Path.Combine(AppContext.BaseDirectory, "fixtures", "irregular-grandmaster-overlapping-timer.png"));
+        var image = new PixelImage(bitmap);
+        var reader = new GameTextReader();
+        GameScreen screen = GameScreen.Read(reader, image, default);
+
+        Assert.True(screen.HasBoardTitle(GameMode.Irregular, "Grandmaster", false));
+        Assert.False(screen.HasBoardTitle(GameMode.Irregular, "Grandmaster", true));
+        Assert.False(screen.HasBoardTitle(GameMode.Irregular, "Master", false));
+        Assert.False(screen.HasBoardTitle(GameMode.Classic, "Grandmaster", false));
+        var board = Assert.IsType<BoardGeometry>(BoardLocator.Locate(image));
+        GameHud hud = new GameHudReader(reader).Read(image, board, default);
+        Assert.True(new GameTarget(GameMode.Irregular, "Grandmaster", false).Matches(hud));
+        Assert.True(hud.HasTimer);
+    }
+
+    [Fact]
     public void CountsOnlyVerifiedWinsAndNeverOpensAnotherGameAfterTheRequestedCount()
     {
         int opened = 0, replayed = 0;

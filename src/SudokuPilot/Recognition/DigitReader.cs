@@ -110,8 +110,12 @@ internal static class DigitReader
             && bounds.Height * 8 <= area.Height && bounds.Width * 4 >= area.Width * 3;
         bool vertical = (bounds.Left == 0 || bounds.Right == area.Width)
             && bounds.Width * 8 <= area.Width && bounds.Height * 4 >= area.Height * 3;
+        // At an inside corner the same glow may only reach a few pixels into the crop.
+        bool corner = (bounds.Top == 0 || bounds.Bottom == area.Height)
+            && (bounds.Left == 0 || bounds.Right == area.Width)
+            && bounds.Width * 4 <= area.Width && bounds.Height * 4 <= area.Height;
         // The mask only admits blue pixels above this lightness in Irregular mode.
-        return (horizontal || vertical) && component.All(index =>
+        return (horizontal || vertical || corner) && component.All(index =>
             image[area.Left + index % area.Width, area.Top + index / area.Width].Lightness > 150);
     }
 

@@ -50,6 +50,10 @@ public sealed class GameHudTests
     [Theory]
     [InlineData("Classic Easy Time: 11:3O", true)]
     [InlineData("Microsoft Sudoku Classic Irregular Daily Challenges", false)]
+    [InlineData("Irregular Grandmastéime: 04:29", true)]
+    [InlineData("Irregular Grandmastéime: 04:99", false)]
+    [InlineData("Irregular Grandmastéime:", false)]
+    [InlineData("Irregular Grandmastéime: 04:29 0/3 rows", false)]
     public void UsesTheModeAndDifficultyEvenWhenTheClockIsPartlyUnreadable(string text, bool active)
     {
         Assert.Equal(active, GameHudReader.Parse(text).HasActiveTitle);
