@@ -18,7 +18,7 @@ if (Test-Path -LiteralPath $output) {
     throw "Choose a new release output directory. Already exists: $output"
 }
 
-$dotnetExe = (Get-Command -Name $Dotnet -CommandType Application).Source
+$dotnetExe = (Get-Command -Name $Dotnet -CommandType Application -TotalCount 1).Path
 $dotnetRoot = Split-Path -Parent $dotnetExe
 $project = Join-Path $repo 'src/SudokuPilot/SudokuPilot.csproj'
 $assets = Join-Path $output 'assets'
