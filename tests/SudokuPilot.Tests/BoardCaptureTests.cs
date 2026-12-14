@@ -29,7 +29,12 @@ public sealed class BoardCaptureTests
             }
         }
 
-        BoardGeometry result = Assert.IsType<BoardGeometry>(BoardLocator.Locate(new PixelImage(image)));
+        var pixels = new PixelImage(image);
+        BoardGeometry result = Assert.IsType<BoardGeometry>(BoardLocator.Locate(pixels));
+        Assert.True(BoardLocator.MatchesGrid(pixels, result.Bounds));
+        var shifted = result.Bounds;
+        shifted.Offset(side / 18, 0);
+        Assert.False(BoardLocator.MatchesGrid(pixels, shifted));
 
         Assert.InRange(result.Bounds.Left, left - 5, left + 5);
         Assert.InRange(result.Bounds.Top, top - 5, top + 5);

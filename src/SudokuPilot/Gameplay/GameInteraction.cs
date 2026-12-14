@@ -7,6 +7,13 @@ namespace SudokuPilot.Gameplay;
 
 internal static class GameInteraction
 {
+    public static Rectangle SelectionArea(BoardGeometry board, int row, int clientHeight)
+    {
+        Rectangle bounds = board.Bounds;
+        return Rectangle.FromLTRB(bounds.Left, board.Cell(row, 0).Top, bounds.Right,
+            Math.Min(clientHeight, bounds.Bottom + bounds.Height / 9 + 2));
+    }
+
     public static bool CellIsSelected(PixelImage pixels, Rectangle cell)
     {
         int votes = 0;

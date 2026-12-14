@@ -72,14 +72,17 @@ internal sealed class WindowsDesktop
         return new WindowPosition(window, new Rectangle(origin.X, origin.Y, client.Right, client.Bottom), dpi);
     }
 
-    public Bitmap Capture(WindowPosition position)
+    public Bitmap Capture(WindowPosition position, Rectangle? region = null)
     {
         EnsureSamePosition(position);
-        var bitmap = new Bitmap(position.Client.Width, position.Client.Height, PixelFormat.Format24bppRgb);
+        Rectangle source = region ?? new Rectangle(Point.Empty, position.Client.Size);
+        source.Offset(position.Client.Location);
+        if (!position.Client.Contains(source)) throw new InvalidOperationException("Capture area is outside the game.");
+        var bitmap = new Bitmap(source.Width, source.Height, PixelFormat.Format24bppRgb);
         try
         {
             using (var graphics = Graphics.FromImage(bitmap))
-                graphics.CopyFromScreen(position.Client.Location, Point.Empty, position.Client.Size);
+                graphics.CopyFromScreen(source.Location, Point.Empty, source.Size);
 
             EnsureSamePosition(position);
             return bitmap;

@@ -9,6 +9,48 @@ namespace SudokuPilot.Tests;
 public sealed class BatchNavigationTests
 {
     [Fact]
+    public void SpeedProfilesPreserveChallengeTimingAndWaitForStableReads()
+    {
+        Assert.Same(PlaySpeed.Safe, PlaySpeed.Parse(null));
+        Assert.Throws<ArgumentException>(() => PlaySpeed.Parse("turbo"));
+        var fast = PlaySpeed.Parse("fast");
+        Assert.Same(fast, fast.ForBoard(GameHudReader.Parse("Classic Easy Time: 00:10")));
+        Assert.Same(PlaySpeed.Safe, fast.ForBoard(GameHudReader.Parse("Ice Breaker Hard")));
+        Assert.Same(PlaySpeed.Safe, fast.ForBoard(GameHudReader.Parse("Irregular Easy 1/3 rows")));
+        Assert.Equal(fast.PollMs, fast.NextReadDelay(150, 0));
+        Assert.Equal(fast.StableMs - 150, fast.NextReadDelay(150, 1));
+        Assert.Equal(fast.PollMs, fast.NextReadDelay(800, 1));
+        Assert.Equal(700, PlaySpeed.Safe.InitialDelay(GameMode.IceBreaker, 100));
+        Assert.Equal(280, PlaySpeed.Safe.InitialDelay(GameMode.Classic, 100));
+        Assert.Equal(220, PlaySpeed.Balanced.InitialDelay(GameMode.Irregular, null));
+        Assert.Equal(900, fast.InitialDelay(GameMode.Classic, 900));
+    }
+
+    [Theory]
+    [InlineData(0, 8)]
+    [InlineData(8, 0)]
+    public void CroppedSelectionPreservesClientCoordinates(int row, int column)
+    {
+        var board = new BoardGeometry(new Rectangle(94, 178, 618, 612));
+        Rectangle area = GameInteraction.SelectionArea(board, row, 925);
+        var local = board.Bounds;
+        local.Offset(-area.X, -area.Y);
+        var cropped = new BoardGeometry(local);
+        var cell = cropped.Cell(row, column);
+        Assert.True(new Rectangle(Point.Empty, area.Size).Contains(cell));
+        cell.Offset(area.Location);
+        Assert.Equal(board.Cell(row, column), cell);
+        using var image = new Bitmap(area.Width, area.Height);
+        using (var graphics = Graphics.FromImage(image)) graphics.Clear(Color.Blue);
+        var point = GameInteraction.FindNumberButton(new PixelImage(image), cropped, column + 1);
+        Assert.NotNull(point);
+        var client = point.Value;
+        client.Offset(area.Location);
+        Assert.Equal(board.Center(8, column).X, client.X);
+        Assert.InRange(client.Y, board.Bounds.Bottom, area.Bottom - 1);
+    }
+
+    [Fact]
     public void TimerTextBesideGrandmasterDoesNotHideTheOrdinaryHeader()
     {
         using var bitmap = new Bitmap(1185, 1083);

@@ -47,10 +47,10 @@ internal static class BoardLocator
                 var bounds = new Rectangle(columnGrid.Start, rowGrid.Start, columnGrid.Length, rowGrid.Length);
                 if (!BoardGeometry.IsValid(bounds, new Size(width, height))) continue;
 
-                double xSupport = Support(columnGrid, rowGrid, vertical, width, transposed: false);
+                double xSupport = Support(columnGrid, rowGrid, image, vertical, transposed: false);
                 if (xSupport == 0) continue;
 
-                double ySupport = Support(rowGrid, columnGrid, horizontal, width, transposed: true);
+                double ySupport = Support(rowGrid, columnGrid, image, horizontal, transposed: true);
                 if (ySupport > 0)
                     candidates.Add((bounds, (xSupport + ySupport) / 2));
             }
@@ -119,11 +119,20 @@ internal static class BoardLocator
         return selected;
     }
 
-    private static double Support(AxisGrid across, AxisGrid along, bool[] edges, int width, bool transposed)
+    internal static bool MatchesGrid(PixelImage image, Rectangle bounds)
+    {
+        if (!BoardGeometry.IsValid(bounds, new Size(image.Width, image.Height))) return false;
+        var columns = new AxisGrid(bounds.Left, bounds.Width, 0);
+        var rows = new AxisGrid(bounds.Top, bounds.Height, 0);
+        return Support(columns, rows, image, null, transposed: false) > 0
+            && Support(rows, columns, image, null, transposed: true) > 0;
+    }
+
+    private static double Support(AxisGrid across, AxisGrid along, PixelImage image, bool[]? edges, bool transposed)
     {
         double support = 0;
         int tolerance = LineTolerance(across.Length);
-        int limit = transposed ? edges.Length / width : width;
+        int limit = transposed ? image.Height : image.Width;
         for (int line = 0; line <= 9; line++)
         {
             int position = across.Start + line * across.Length / 9;
@@ -133,11 +142,22 @@ internal static class BoardLocator
             {
                 int target = along.Start + offset;
                 samples++;
-                for (int candidate = Math.Max(0, position - tolerance);
-                     candidate <= Math.Min(limit - 1, position + tolerance); candidate++)
+                for (int candidate = Math.Max(1, position - tolerance);
+                     candidate <= Math.Min(limit - 2, position + tolerance); candidate++)
                 {
-                    int index = transposed ? candidate * width + target : target * width + candidate;
-                    if (!edges[index]) continue;
+                    int x = transposed ? target : candidate;
+                    int y = transposed ? candidate : target;
+                    if (edges is not null)
+                    {
+                        if (!edges[y * image.Width + x]) continue;
+                    }
+                    else
+                    {
+                        int difference = transposed
+                            ? image[x, y - 1].Difference(image[x, y + 1])
+                            : image[x - 1, y].Difference(image[x + 1, y]);
+                        if (difference < EdgeThreshold) continue;
+                    }
                     hits++;
                     break;
                 }

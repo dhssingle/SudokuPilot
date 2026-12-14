@@ -21,22 +21,29 @@ internal sealed record GameTarget(GameMode Mode, string Difficulty, bool IsChall
 internal sealed class SingleGame(WindowsDesktop desktop, GameHudReader hudReader, Rectangle? manualBounds,
     GameTimeouts timeouts, CancellationToken cancellationToken)
 {
-    public SingleGameResult Play(LiveGameFrame frame, GameMode expected, RunControl control, int interval, ILogger? logger,
-        GameTarget? target = null)
+    public SingleGameResult Play(LiveGameFrame frame, GameMode expected, RunControl control, int? interval, ILogger? logger,
+        GameTarget? target = null, PlaySpeed? speed = null)
     {
         int entries = 0;
         int attempts = 0;
+        var gameClock = Stopwatch.StartNew();
+        double solveMs = 0, selectionMs = 0, readbackMs = 0, observationMs = 0;
+        int observations = 0;
         var position = frame.Position;
         try
         {
             ObservedBoard board = RequireActive(frame, expected, target);
             GameMode mode = board.Mode;
+            PlaySpeed timing = (speed ?? PlaySpeed.Safe).ForBoard(frame.Hud!);
+            int firstRead = timing.InitialDelay(mode, interval);
             bool canRetryInitialSelection = target is not null;
             int idleReads = 0;
             while (entries < SudokuBoard.CellCount)
             {
                 if (control.Check()) RefreshAfterPause();
+                long stepStart = Stopwatch.GetTimestamp();
                 SolveResult solved = Solve(board, cancellationToken);
+                solveMs += Stopwatch.GetElapsedTime(stepStart).TotalMilliseconds;
                 IcePlan? ice = mode == GameMode.IceBreaker ? IcePlanner.Plan(board, solved, frame.Hud?.Ice, cancellationToken) : null;
                 FillSuggestion? action = ice is not null ? ice.Next
                     : GameInteraction.Plan(board, solved, frame.Hud?.Challenge).FirstOrDefault();
@@ -65,8 +72,9 @@ internal sealed class SingleGame(WindowsDesktop desktop, GameHudReader hudReader
                 int row = action.Row - 1;
                 int column = action.Column - 1;
                 position = frame.Position;
+                long selectionStart = Stopwatch.GetTimestamp();
                 desktop.Click(position, board.Geometry.Center(row, column));
-                if (control.Wait(135))
+                if (control.Wait(timing.SelectMs))
                 {
                     RefreshAfterPause();
                     continue;
@@ -80,20 +88,27 @@ internal sealed class SingleGame(WindowsDesktop desktop, GameHudReader hudReader
                 bool selected = false;
                 for (int attempt = 0; attempt < 6; attempt++)
                 {
-                    if (control.Wait(attempt == 0 ? 60 : 115))
+                    if (control.Wait(attempt == 0 ? timing.SettleMs : 115))
                     {
                         paused = true;
                         break;
                     }
-                    using Bitmap selection = desktop.Capture(position);
+                    Rectangle area = timing == PlaySpeed.Fast
+                        ? GameInteraction.SelectionArea(board.Geometry, row, position.Client.Height)
+                        : new Rectangle(Point.Empty, position.Client.Size);
+                    using Bitmap selection = desktop.Capture(position, area);
                     var pixels = new PixelImage(selection);
-                    Rectangle cell = board.Geometry.Cell(row, column);
+                    Rectangle localBounds = board.Geometry.Bounds;
+                    localBounds.Offset(-area.X, -area.Y);
+                    var localBoard = new BoardGeometry(localBounds);
+                    Rectangle cell = localBoard.Cell(row, column);
                     blank = DigitReader.Read(pixels, cell, mode == GameMode.Irregular).State == DigitState.Blank;
                     selected = GameInteraction.CellIsSelected(pixels, cell);
                     if (blank && selected)
                     {
-                        button = GameInteraction.FindNumberButton(pixels, board.Geometry, action.Digit)
+                        Point localButton = GameInteraction.FindNumberButton(pixels, localBoard, action.Digit)
                             ?? throw new InvalidOperationException($"The game's number button {action.Digit} is unavailable.");
+                        button = new Point(localButton.X + area.X, localButton.Y + area.Y);
                         break;
                     }
                 }
@@ -113,10 +128,13 @@ internal sealed class SingleGame(WindowsDesktop desktop, GameHudReader hudReader
                     continue;
                 }
                 desktop.Click(position, button.Value);
+                selectionMs += Stopwatch.GetElapsedTime(selectionStart).TotalMilliseconds;
                 attempts++;
                 logger?.LogInformation("Sent {Digit} to R{Row}C{Column}; checking game response.", action.Digit, action.Row, action.Column);
 
+                long readbackStart = Stopwatch.GetTimestamp();
                 frame = WaitForEntry(position.Handle, frame, action);
+                readbackMs += Stopwatch.GetElapsedTime(readbackStart).TotalMilliseconds;
                 if (frame.End is GameEnd.Failed or GameEnd.Interrupted)
                     return Finish(frame.End, EndReason(frame.End), 1);
                 entries++;
@@ -135,26 +153,55 @@ internal sealed class SingleGame(WindowsDesktop desktop, GameHudReader hudReader
             LiveGameFrame WaitForEntry(nint handle, LiveGameFrame previous, FillSuggestion action)
             {
                 var waiting = Stopwatch.StartNew();
-                if (control.Wait(Math.Max(interval, mode == GameMode.IceBreaker ? 700 : 280))) waiting.Restart();
+                if (control.Wait(firstRead)) waiting.Restart();
+                // A cell-only probe can defer expensive scans during the digit animation.
+                // It never counts as either of the two required full-board observations.
+                if (timing == PlaySpeed.Fast && timeouts.Readback.TotalMilliseconds > 1000)
+                {
+                    var cell = previous.Board!.Geometry.Cell(action.Row - 1, action.Column - 1);
+                    while (waiting.ElapsedMilliseconds < 600)
+                    {
+                        using Bitmap probe = desktop.Capture(previous.Position, cell);
+                        DigitReading reading = DigitReader.Read(new PixelImage(probe), new Rectangle(Point.Empty, cell.Size),
+                            mode == GameMode.Irregular);
+                        if (reading.Digit == action.Digit) break;
+                        if (control.Wait(timing.PollMs))
+                        {
+                            waiting.Restart();
+                            break;
+                        }
+                    }
+                }
                 int stableReads = 0;
                 while (waiting.Elapsed < timeouts.Readback)
                 {
-                    var candidate = Observe(desktop.ReadPosition(handle), mode);
+                    long observationStart = Stopwatch.GetTimestamp();
+                    var currentPosition = desktop.ReadPosition(handle);
+                    var cached = timing != PlaySpeed.Safe && currentPosition == previous.Position && entries % 10 != 9
+                        ? previous.Board!.Geometry : null;
+                    var candidate = Observe(currentPosition, mode, cached);
+                    observations++;
+                    observationMs += Stopwatch.GetElapsedTime(observationStart).TotalMilliseconds;
                     if (candidate.End != GameEnd.None) return candidate;
 
                     if (candidate.Board is not null && candidate.Hud?.Mode == mode
+                        && (target is null || target.Matches(candidate.Hud))
                         && GameInteraction.MatchesReadback(previous.Board!, candidate.Board, action)
                         && (mode == GameMode.IceBreaker
                             ? IcePlanner.MatchesReadback(previous.Board!, candidate.Board, action, previous.Hud?.Ice, candidate.Hud.Ice)
                             : ChallengeStillActive(previous.Hud?.Challenge, candidate.Hud.Challenge)))
                     {
-                        if (++stableReads >= 2 && waiting.ElapsedMilliseconds >= 650) return candidate;
+                        if (++stableReads >= 2 && waiting.ElapsedMilliseconds >= timing.StableMs) return candidate;
                     }
                     else
                     {
                         stableReads = 0;
                     }
-                    if (control.Wait(160)) waiting.Restart();
+                    if (control.Wait(timing.NextReadDelay(waiting.ElapsedMilliseconds, stableReads)))
+                    {
+                        waiting.Restart();
+                        stableReads = 0;
+                    }
                 }
                 throw new InvalidOperationException(
                     $"Game readback could not confirm R{action.Row}C{action.Column} = {action.Digit} or a win within {timeouts.Readback.TotalSeconds:0}s.");
@@ -182,7 +229,11 @@ internal sealed class SingleGame(WindowsDesktop desktop, GameHudReader hudReader
         }
 
         SingleGameResult Finish(GameEnd end, string? reason, int exitCode)
-            => new(end, entries, attempts, reason, exitCode);
+        {
+            logger?.LogInformation("Timing (ms): total={Total} solve={Solve:F1} selection={Selection:F1} readback={Readback:F1} including {Frames} frames timed at {Observation:F1}",
+                gameClock.ElapsedMilliseconds, solveMs, selectionMs, readbackMs, observations, observationMs);
+            return new(end, entries, attempts, reason, exitCode);
+        }
     }
 
     internal static bool IsRunError(Exception exception) => exception is ArgumentException or ExternalException or IOException
@@ -190,11 +241,12 @@ internal sealed class SingleGame(WindowsDesktop desktop, GameHudReader hudReader
 
     private static string EndReason(GameEnd end) => $"The game reported {end.ToString().ToLowerInvariant()}.";
 
-    public LiveGameFrame Observe(WindowPosition window, GameMode mode)
+    public LiveGameFrame Observe(WindowPosition window, GameMode mode, BoardGeometry? cached = null)
     {
         using Bitmap screenshot = desktop.Capture(window);
         var pixels = new PixelImage(screenshot);
-        BoardGeometry? geometry = Locate(pixels, manualBounds, cancellationToken);
+        BoardGeometry? geometry = manualBounds is null && cached is not null && BoardLocator.MatchesGrid(pixels, cached.Bounds)
+            ? cached : Locate(pixels, manualBounds, cancellationToken);
         if (geometry is null) return new(window, null, null, hudReader.ReadEnd(pixels, cancellationToken));
 
         GameHud hud = hudReader.Read(pixels, geometry, cancellationToken);

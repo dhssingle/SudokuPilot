@@ -11,7 +11,7 @@ internal sealed class GameNavigator(
 {
     public GameScreen Read() => Observe().Screen;
 
-    public SingleGameResult Play(GameTarget game, ILogger? logger)
+    public SingleGameResult Play(GameTarget game, ILogger? logger, PlaySpeed? speed = null)
     {
         if (control is null) throw new InvalidOperationException("A read-only session cannot send game input.");
 
@@ -27,7 +27,7 @@ internal sealed class GameNavigator(
             try
             {
                 SingleGame.RequireActive(frame, game.Mode, game);
-                return player.Play(frame, game.Mode, control, 300, logger, game);
+                return player.Play(frame, game.Mode, control, null, logger, game, speed);
             }
             catch (InvalidOperationException) when (frame.End == GameEnd.None && waiting.Elapsed < timeouts.BoardReady)
             {

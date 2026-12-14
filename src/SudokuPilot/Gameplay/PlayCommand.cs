@@ -10,7 +10,7 @@ namespace SudokuPilot.Gameplay;
 internal static class PlayCommand
 {
     private const string Usage = "Usage: SudokuPilot play --mode classic|irregular --difficulty DIFFICULTY --count N [--activate|--no-activate] [--dry-run]"
-        + GameTimeouts.Usage;
+        + PlaySpeed.Usage + GameTimeouts.Usage;
 
     public static int Run(string[] args, TextWriter output, TextWriter messages, CancellationToken token, ILogger? logger)
     {
@@ -31,9 +31,10 @@ internal static class PlayCommand
         List<SingleGameResult> games = [];
         try
         {
-            var options = new CliOptions(args, ["--mode", "--difficulty", "--count", GameTimeouts.Option],
+            var options = new CliOptions(args, ["--mode", "--difficulty", "--count", "--speed", GameTimeouts.Option],
                 ["--activate", "--no-activate", "--dry-run"]);
             GameTimeouts timeouts = GameTimeouts.Parse(options);
+            PlaySpeed speed = PlaySpeed.Parse(options.Value("--speed"));
             mode = BoardReader.ParseMode(options.Value("--mode"));
             if (mode is not (GameMode.Classic or GameMode.Irregular))
                 throw new ArgumentException("--mode must be classic or irregular.");
@@ -78,7 +79,7 @@ internal static class PlayCommand
                 navigation.Click(s => s.DifficultyTarget(mode, difficulty),
                     s => s.HasBoardTitle(mode, difficulty, false), $"starting {mode} {difficulty}");
                 logger?.LogInformation("Playing {Mode} {Difficulty}, game {Game} of {Count}.", mode, difficulty, games.Count + 1, count);
-                return navigation.Play(target, logger);
+                return navigation.Play(target, logger, speed);
             }
 
             void ReturnToMenu()

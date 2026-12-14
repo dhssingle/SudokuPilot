@@ -12,7 +12,7 @@ namespace SudokuPilot.Gameplay;
 internal static class RunCommand
 {
     private const string Usage = "Usage: SudokuPilot run [--mode auto|classic|irregular|ice-breaker] [--dry-run] "
-        + "[--input IMAGE] [--board X,Y,WIDTH,HEIGHT] [--interval-ms N]" + GameTimeouts.Usage;
+        + "[--input IMAGE] [--board X,Y,WIDTH,HEIGHT] [--interval-ms N]" + PlaySpeed.Usage + GameTimeouts.Usage;
 
     public static int Run(string[] args, TextWriter output, TextWriter messages, CancellationToken cancellationToken, ILogger? logger)
     {
@@ -29,13 +29,14 @@ internal static class RunCommand
         var timer = Stopwatch.StartNew();
         try
         {
-            var options = new CliOptions(args, ["--mode", "--input", "--board", "--interval-ms", GameTimeouts.Option], ["--dry-run"]);
+            var options = new CliOptions(args, ["--mode", "--input", "--board", "--interval-ms", "--speed", GameTimeouts.Option], ["--dry-run"]);
             GameTimeouts timeouts = GameTimeouts.Parse(options);
             mode = BoardReader.ParseMode(options.Value("--mode"));
             bool dryRun = options.Has("--dry-run");
             string? input = options.Value("--input");
             Rectangle? manualBounds = CaptureCommand.ParseBounds(options.Value("--board"));
-            int interval = ParseInterval(options.Value("--interval-ms"));
+            int? interval = ParseInterval(options.Value("--interval-ms"));
+            PlaySpeed speed = PlaySpeed.Parse(options.Value("--speed"));
 
             if (input is not null)
             {
@@ -74,7 +75,7 @@ internal static class RunCommand
             frame = game.Observe(desktop.ReadPosition(position.Handle), mode);
             if (frame.End == GameEnd.Complete) return Finish("complete", null, 0);
 
-            SingleGameResult result = game.Play(frame, mode, control, interval, logger);
+            SingleGameResult result = game.Play(frame, mode, control, interval, logger, speed: speed);
             entries = result.Entries;
             attempts = result.InputAttempts;
             if (result.Reason is not null) messages.WriteLine(result.Reason);
@@ -112,9 +113,9 @@ internal static class RunCommand
         return solved.Status is SolveStatus.Invalid or SolveStatus.Unsolvable || ice is { Next: null } ? 1 : 0;
     }
 
-    private static int ParseInterval(string? value)
+    private static int? ParseInterval(string? value)
     {
-        if (value is null) return 300;
+        if (value is null) return null;
         if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int milliseconds)
             || milliseconds is < 100 or > 2500)
             throw new ArgumentException("--interval-ms must be between 100 and 2500.");
