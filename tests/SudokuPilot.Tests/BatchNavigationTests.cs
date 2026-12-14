@@ -9,6 +9,25 @@ namespace SudokuPilot.Tests;
 public sealed class BatchNavigationTests
 {
     [Fact]
+    public void TimerTextBesideGrandmasterDoesNotHideTheOrdinaryHeader()
+    {
+        using var bitmap = new Bitmap(1185, 1083);
+        using (var graphics = Graphics.FromImage(bitmap))
+        {
+            graphics.Clear(Color.FromArgb(0, 73, 175));
+            graphics.FillRectangle(Brushes.White, 538, 60, 4, 22);
+        }
+        TextWord[][] words =
+        [
+            [new("Classic", new(177, 57, 115, 29)), new("Grandmaster", new(301, 57, 210, 29)),
+                new("Time:", new(523, 60, 65, 24))]
+        ];
+        var screen = new GameScreen(new PixelImage(bitmap), words);
+        Assert.True(screen.HasBoardTitle(GameMode.Classic, "Grandmaster", false));
+        Assert.False(screen.HasBoardTitle(GameMode.Classic, "Grandmaster", true));
+    }
+
+    [Fact]
     public void CountsOnlyVerifiedWinsAndNeverOpensAnotherGameAfterTheRequestedCount()
     {
         int opened = 0, returned = 0;

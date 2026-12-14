@@ -91,10 +91,17 @@ internal sealed class GameScreen(PixelImage image, TextWord[][] lines, GameTextR
         if (BlockingPrompt is not null) return false;
         string label = mode == GameMode.IceBreaker ? "Ice Breaker" : mode.ToString();
         if (Locate($"{label} {difficulty}", Area(0.02, 0, 0.72, 0.13)) is not { } title) return false;
-        int backgroundX = Math.Min(Image.Width - 1, title.Right + Image.Width / 40);
-        Rgb background = Image[backgroundX, Center(title).Y];
-        bool orange = background.Red > 200 && background.Green < 120 && background.Blue < 60;
-        return challenge ? orange : !orange && background.Blue > background.Green + 40;
+        // On narrow windows the timer text can start immediately after Grandmaster.
+        int matches = 0;
+        for (int i = 1; i <= 5; i++)
+        {
+            int x = title.Right + title.Height * i / 5;
+            if (x >= Image.Width) return false;
+            Rgb background = Image[x, Center(title).Y];
+            bool orange = background.Red > 200 && background.Green < 120 && background.Blue < 60;
+            if (challenge ? orange : !orange && background.Blue > background.Green + 40) matches++;
+        }
+        return matches >= 3;
     }
 
     public Rectangle? Done(GameEnd expected, bool challenge)

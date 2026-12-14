@@ -61,6 +61,10 @@ internal static class DigitReader
             component.Max(index => index % area.Width) + 1, component.Max(index => index / area.Width) + 1);
         if (coloredBorders && count == component.Count && IsRegionShadow(image, area, bounds, component))
             return new(DigitState.Blank, Confidence: 1);
+        // At minimum window size the top or bottom grid line can extend into a blank cell.
+        if (!coloredBorders && count == component.Count && bounds.Width == area.Width
+            && bounds.Height <= 2 && (bounds.Top == 0 || bounds.Bottom == area.Height))
+            return new(DigitState.Blank, Confidence: 1);
         if (bounds.Height < cell.Height * 0.38)
             return count < size * 0.10 ? new(DigitState.Notes, Confidence: 0.8) : new(DigitState.Unknown);
 

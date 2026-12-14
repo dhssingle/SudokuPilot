@@ -62,6 +62,24 @@ public sealed class RecognitionTests
         Assert.Null(manual.ToPuzzle());
     }
 
+    [Theory]
+    [InlineData(4)]
+    [InlineData(44)]
+    public void MinimumWindowGridLineAloneIsBlankButDoesNotHideNotes(int y)
+    {
+        using var image = new Bitmap(48, 49);
+        var cell = new Rectangle(Point.Empty, image.Size);
+        using (var graphics = Graphics.FromImage(image))
+        {
+            graphics.Clear(Color.White);
+            graphics.DrawLine(Pens.DarkBlue, 0, y, 47, y);
+        }
+        Assert.Equal(DigitState.Blank, DigitReader.Read(new PixelImage(image), cell).State);
+        using (var graphics = Graphics.FromImage(image))
+            graphics.FillRectangle(Brushes.DarkBlue, 10, 10, 3, 8);
+        Assert.Equal(DigitState.Notes, DigitReader.Read(new PixelImage(image), cell).State);
+    }
+
     [Fact]
     public void SmallCandidateGlyphIsRecognizedAsNotes()
     {
