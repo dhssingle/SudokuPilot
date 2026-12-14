@@ -1,0 +1,95 @@
+name: Release Windows x64
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Isolate the release SDK
+        shell: pwsh
+        run: Add-Content -LiteralPath $env:GITHUB_ENV -Value "DOTNET_INSTALL_DIR=$env:RUNNER_TEMP/dotnet" -Encoding utf8
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.405'
+          skip-lts-prepass: true
+
+      - name: Run release tests
+        shell: pwsh
+        run: dotnet test SudokuPilot.slnx -c Release --nologo
+
+      - name: Package and verify both editions
+        shell: pwsh
+        run: |
+          $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { "v0.0.0-ci.$env:GITHUB_RUN_NUMBER" }
+          ./.github/scripts/package-release.ps1 -Tag $tag
+
+      - name: Upload verified packages
+        id: upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-x64-release-${{ github.run_attempt }}
+          path: artifacts/release/assets/
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact-id }}
+          path: release-assets
+
+      - name: Publish GitHub Release
+        shell: bash
+        working-directory: release-assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          assets=(
+            "SudokuPilot-$RELEASE_TAG-win-x64-aot.zip"
+            "SudokuPilot-$RELEASE_TAG-win-x64-framework-dependent.zip"
+            "SHA256SUMS.txt"
+          )
+          for asset in "${assets[@]}"; do
+            test -s "$asset"
+          done
+          sha256sum --strict --check SHA256SUMS.txt
+
+          if draft=$(gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft'); then
+            if [[ "$draft" == false ]]; then
+              echo "Release $RELEASE_TAG is already published."
+              exit 0
+            fi
+          else
+            gh release create "$RELEASE_TAG" --verify-tag --draft --title "$RELEASE_TAG" --generate-notes
+          fi
+
+          gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
+          gh release edit "$RELEASE_TAG" --draft=false
