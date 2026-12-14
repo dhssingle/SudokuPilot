@@ -72,27 +72,27 @@ public sealed class BatchNavigationTests
     [Fact]
     public void CountsOnlyVerifiedWinsAndNeverOpensAnotherGameAfterTheRequestedCount()
     {
-        int opened = 0, returned = 0;
+        int opened = 0, replayed = 0;
         List<SingleGameResult> games = [];
 
         string? reason = PlayCommand.PlayRounds(2, games, () =>
         {
             opened++;
             return new(GameEnd.Complete, 40, 40, null, 0);
-        }, () => returned++);
+        }, () => replayed++);
 
         Assert.Null(reason);
         Assert.Equal(2, opened);
-        Assert.Equal(1, returned);
+        Assert.Equal(1, replayed);
         Assert.All(games, game => Assert.Equal(GameEnd.Complete, game.End));
     }
 
     [Fact]
-    public void AStoppedGameDoesNotReturnToTheMenuOrContinueTheBatch()
+    public void AStoppedGameDoesNotReplay()
     {
         List<SingleGameResult> games = [];
         string? reason = PlayCommand.PlayRounds(3, games, () => new(GameEnd.None, 4, 5, "Readback stopped", 1),
-            () => throw new InvalidOperationException("The batch should not return to the menu."));
+            () => throw new InvalidOperationException("The batch should not replay."));
 
         Assert.Equal("Readback stopped", reason);
         Assert.Equal(GameEnd.None, Assert.Single(games).End);
@@ -151,6 +151,33 @@ public sealed class BatchNavigationTests
         var completed = new GameScreen(image, [result, done]);
         Assert.Equal(done[0].Bounds, completed.Done(GameEnd.Complete, true));
         Assert.Null(completed.Done(GameEnd.Complete, false));
+    }
+
+    [Fact]
+    public void AnimationClicksStopBeforeReplayAndRequireAnOrdinaryVictory()
+    {
+        PixelImage image = BlankImage();
+        TextWord[] banner = [new("Congratulations!", new(380, 180, 260, 36))];
+        TextWord[] complete = [new("Puzzle", new(400, 260, 90, 36)), new("Complete!", new(500, 260, 120, 36))];
+        TextWord[] done = [new("Done", new(380, 630, 100, 36))];
+        TextWord[] replay = [new("Play", new(680, 630, 70, 36)), new("Again", new(760, 630, 100, 36))];
+        TextWord[] challenge = [new("Challenge", new(380, 260, 110, 36)), complete[1]];
+        TextWord[] conflict = [new("Save", new(400, 260, 90, 36)), new("Conflict", new(500, 260, 120, 36))];
+
+        Assert.Null(new GameScreen(image, [banner]).VictoryAnimation());
+        Assert.Equal(banner[0].Bounds, new GameScreen(image, [banner, complete]).VictoryAnimation());
+        foreach (var line in new[] { done, replay, challenge, conflict })
+        {
+            var partial = new GameScreen(image, [banner, [new("LEVEL", new(400, 350, 120, 32))], line]);
+            Assert.Null(partial.VictoryAnimation());
+            Assert.Null(partial.PlayAgain());
+        }
+
+        var ready = new GameScreen(image, [banner, complete, done, replay]);
+        Assert.Null(ready.VictoryAnimation());
+        Assert.Equal(new Rectangle(680, 630, 180, 36), ready.PlayAgain());
+        TextWord[] misplaced = [new("Done", new(380, 450, 100, 36))];
+        Assert.Null(new GameScreen(image, [banner, complete, misplaced, replay]).PlayAgain());
     }
 
     private static PixelImage BlankImage(Color? color = null)

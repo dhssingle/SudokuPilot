@@ -104,6 +104,26 @@ internal sealed class GameScreen(PixelImage image, TextWord[][] lines, GameTextR
         return matches >= 3;
     }
 
+    public Rectangle? VictoryAnimation()
+    {
+        if (BlockingPrompt is not null || Matches("Done", Bounds).Any()
+            || Matches("Play Again", Bounds).Any() || Matches("Challenge Complete", Bounds).Any())
+            return null;
+        if (Locate("Congratulations", ResultArea) is not { } banner
+            || (Locate("Puzzle Complete", ResultArea) is null && Locate("LEVEL", ResultArea) is null))
+            return null;
+        return banner;
+    }
+
+    public Rectangle? PlayAgain()
+    {
+        if (Done(GameEnd.Complete, false) is not { } done
+            || Locate("Play Again", ResultArea) is not { } replay
+            || replay.Left <= done.Right || Math.Abs(Center(replay).Y - Center(done).Y) > done.Height)
+            return null;
+        return replay;
+    }
+
     public Rectangle? Done(GameEnd expected, bool challenge)
     {
         if (End != expected || BlockingPrompt is not null) return null;

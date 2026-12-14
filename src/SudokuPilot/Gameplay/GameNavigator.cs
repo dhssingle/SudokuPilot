@@ -11,6 +11,31 @@ internal sealed class GameNavigator(
 {
     public GameScreen Read() => Observe().Screen;
 
+    public void Replay(GameTarget target)
+    {
+        if (control is null || target.IsChallenge)
+            throw new InvalidOperationException("Replay requires an ordinary game with input enabled.");
+
+        var timer = Stopwatch.StartNew();
+        while (timer.Elapsed < timeouts.Navigation)
+        {
+            if (control.Check()) timer.Restart();
+            var (position, screen) = Observe();
+            if (screen.BlockingPrompt is { } prompt) throw new InvalidOperationException($"The game displayed {prompt}.");
+            if (screen.PlayAgain() is not null)
+            {
+                Click(s => s.PlayAgain(), s => s.End == GameEnd.None
+                    && s.HasBoardTitle(target.Mode, target.Difficulty, false), "starting another puzzle",
+                    waitForStableButton: true);
+                return;
+            }
+            if (screen.VictoryAnimation() is { } banner && !control.Check())
+                desktop.Click(position, GameScreen.Center(banner));
+            if (control.Wait(180)) timer.Restart();
+        }
+        throw new InvalidOperationException("Could not confirm Play Again on the ordinary results screen.");
+    }
+
     public SingleGameResult Play(GameTarget game, ILogger? logger, PlaySpeed? speed = null)
     {
         if (control is null) throw new InvalidOperationException("A read-only session cannot send game input.");
@@ -37,20 +62,31 @@ internal sealed class GameNavigator(
     }
 
     public GameScreen Click(Func<GameScreen, Rectangle?> target, Func<GameScreen, bool> expected, string description,
-        bool retryTab = false)
+        bool retryTab = false, bool waitForStableButton = false)
     {
         if (control is null) throw new InvalidOperationException("A read-only session cannot send game input.");
 
         int attempts = 0;
+        var waiting = Stopwatch.StartNew();
+        Rectangle? previousButton = null;
         while (true)
         {
-            control.Check();
+            if (control.Check()) waiting.Restart();
             var (position, screen) = Observe();
             if (screen.BlockingPrompt is { } prompt) throw new InvalidOperationException($"The game displayed {prompt}.");
             if (retryTab && expected(screen)) return screen;
-            Rectangle button = target(screen)
-                ?? throw new InvalidOperationException($"Could not confirm the control for {description}.");
-            Point point = GameScreen.Center(button);
+            Rectangle? button = target(screen);
+            if (waitForStableButton && (button is null || button != previousButton))
+            {
+                // The result card can slide sideways while the promotion beside it loads.
+                if (waiting.Elapsed >= timeouts.Navigation)
+                    throw new InvalidOperationException($"Could not confirm a stable control for {description}.");
+                previousButton = button;
+                if (control.Wait(200)) waiting.Restart();
+                continue;
+            }
+            if (button is null) throw new InvalidOperationException($"Could not confirm the control for {description}.");
+            Point point = GameScreen.Center(button.Value);
             desktop.MovePointer(position, point);
             if (control.Wait(60)) continue;
             desktop.Click(position, point);

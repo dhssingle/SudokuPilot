@@ -68,25 +68,21 @@ internal static class PlayCommand
                 return Finish("dryRun", null, 0, [$"Open {label}, select {difficulty}, and verify {count} wins."]);
 
             var target = new GameTarget(mode, difficulty, false);
-            string? reason = PlayRounds(count, games, PlayRound, ReturnToMenu);
+            string? reason = PlayRounds(count, games, PlayRound, () => navigation.Replay(target));
             return reason is null ? Finish("complete", null, 0)
                 : Finish("stopped", reason, games[^1].ExitCode == 130 ? 130 : 1);
 
             SingleGameResult PlayRound()
             {
-                navigation.Click(s => s.MainMenuTarget(label), s => s.DifficultyTarget(mode, difficulty) is not null,
-                    $"opening {mode} difficulty selection");
-                navigation.Click(s => s.DifficultyTarget(mode, difficulty),
-                    s => s.HasBoardTitle(mode, difficulty, false), $"starting {mode} {difficulty}");
+                if (games.Count == 0)
+                {
+                    navigation.Click(s => s.MainMenuTarget(label), s => s.DifficultyTarget(mode, difficulty) is not null,
+                        $"opening {mode} difficulty selection");
+                    navigation.Click(s => s.DifficultyTarget(mode, difficulty),
+                        s => s.HasBoardTitle(mode, difficulty, false), $"starting {mode} {difficulty}");
+                }
                 logger?.LogInformation("Playing {Mode} {Difficulty}, game {Game} of {Count}.", mode, difficulty, games.Count + 1, count);
                 return navigation.Play(target, logger, speed);
-            }
-
-            void ReturnToMenu()
-            {
-                navigation.WaitFor(s => s.Done(GameEnd.Complete, false) is not null, "waiting for the ordinary results");
-                navigation.Click(s => s.Done(GameEnd.Complete, false), s => s.MainMenuTarget(label) is not null,
-                    "returning to the main menu");
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -115,14 +111,14 @@ internal static class PlayCommand
     internal sealed record PlayReport(string Status, GameMode Mode, string? Difficulty, int RequestedGames, int CompletedGames,
         int Entries, int InputAttempts, RoundReport[] Games, string[]? Actions, string? Reason, double ElapsedMilliseconds);
 
-    internal static string? PlayRounds(int count, List<SingleGameResult> games, Func<SingleGameResult> play, Action returnToMenu)
+    internal static string? PlayRounds(int count, List<SingleGameResult> games, Func<SingleGameResult> play, Action replay)
     {
         while (games.Count < count)
         {
             SingleGameResult result = play();
             games.Add(result);
             if (result.End != GameEnd.Complete) return result.Reason ?? "The ordinary game did not report a win.";
-            if (games.Count < count) returnToMenu();
+            if (games.Count < count) replay();
         }
         return null;
     }
